@@ -1,0 +1,66 @@
+name: Build ROM and release
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - '.github/workflows/build.yml'
+      - 'setup_rom.sh'
+      - 'scripts/**'
+      - 'helpers/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rom-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      AOSP_DIR: ${{ github.workspace }}/../aosp
+      PREP_REPORT_DIR: ${{ github.workspace }}/reports
+      REMOVE_REPO_METADATA: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Free disk
+        run: ./scripts/debloat-runner.sh
+      - name: Install dependencies
+        run: ./scripts/install-deps.sh
+      - name: Prepare source
+        run: ./setup_rom.sh
+      - name: Build target-files, clean intermediates, sign OTA
+        env:
+          BB_API_KEY: ${{ secrets.BB_API_KEY }}
+          JOBS: '2'
+          TIMEOUT: 4h
+        run: |
+          cd "$AOSP_DIR"
+          ./build.sh
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd "$AOSP_DIR/out/target/product/RMX2185"
+          shopt -s nullglob
+          files=(lineage-*-RMX2185-signed.zip)
+          (( ${#files[@]} == 1 ))
+          test -s "${files[0]}.sha256"
+          sha256sum -c "${files[0]}.sha256"
+          tag="lineage-18.1-RMX2185-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" "${files[0]}" "${files[0]}.sha256" \
+            --target "$GITHUB_SHA" \
+            --title "LineageOS 18.1 RMX2185 — $(date -u +%Y-%m-%d)" \
+            --notes 'Experimental Android 11 build. Signed using the configured keys; boot/flash testing is not performed by this workflow. Default keys come from a public repository and are not private production keys.'
