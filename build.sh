@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
-# Run from AOSP: ../build.sh sync|build|signed
+
 set -euo pipefail
-BOT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 do_sync() {
-    REPORTS="${PREP_REPORT_DIR:-$BOT_ROOT/reports}"
-    mkdir -p "$REPORTS"
-    REPORTS="$(cd "$REPORTS" && pwd -P)"
+    
     export GIT_TERMINAL_PROMPT=0
     export GIT_AUTHOR_NAME='ROM bot' GIT_AUTHOR_EMAIL='rom-bot@users.noreply.github.com'
     export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
@@ -16,35 +13,30 @@ do_sync() {
     find .repo/local_manifests -mindepth 1 -maxdepth 1 ! -name lineageos-18.1 -exec rm -rf -- {} +
     cp .repo/local_manifests/lineageos-18.1/*.xml .repo/local_manifests/
     repo sync -c -j4 --no-clone-bundle --no-tags --optimized-fetch
-    repo manifest -r -o "$REPORTS/manifest-resolved.xml"
+
     .repo/local_manifests/lineageos-18.1/patches/patches_apply.sh
 
-    rm -rf -- external/chromium-webview vendor/extra
+    rm -rf external/chromium-webview vendor/extra
     git clone --depth=1 -b master https://github.com/LineageOS/android_external_chromium-webview.git external/chromium-webview
     git clone --depth=1 -b master https://github.com/bimuafaq/android_vendor_extra.git vendor/extra
     rm -rf prebuilts/remoteexecution-client/{latest,live}
     wget -qO- https://github.com/bimuafaq/android_vendor_extra/releases/download/reclient/reclient.tar.gz | tar -xz -C prebuilts/remoteexecution-client/
     python3 "$BOT_ROOT/scripts/prune-source.py" --apply --root "$PWD" --report "$REPORTS/prune.json"
-    if [[ ${REMOVE_REPO_METADATA:-0} == 1 ]]; then
-        rm -rf -- .repo
-    fi
+    rm -rf .repo
     df -h .
 }
 
 do_build() {
     OUT="$PWD/out/target/product/RMX2185"
     local status=0
-    # Android envsetup reads unset variables.
-    set +u
-    # shellcheck disable=SC1091
+
     source build/envsetup.sh
     breakfast RMX2185 user
     m target-files-package otatools -j4 2>&1 | tee "build-target-files-$(date +%Y%m%d-%H%M%S).log" || status=$?
     set -u
     echo "Build stage exit status: $status" >&2
     (( status == 0 )) || return "$status"
-
-    # Validate before deleting intermediates needed to recover a failed build.
+   
     shopt -s nullglob
     inputs=("$OUT"/obj/PACKAGING/target_files_intermediates/*-target_files-*.zip)
     (( ${#inputs[@]} == 1 )) || { echo 'Expected one target-files ZIP.' >&2; exit 1; }
