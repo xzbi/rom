@@ -86,4 +86,4 @@ jobs:
           printf '%s' "$TG_CONF" | base64 --decode > config.zip
           python3 -m pip install gdown telegram-upload telethon hachoir cryptg click
           mkdir -p ~/.config && unzip -oq config.zip -d ~/.config
-         telegram-upload --to "$TG_CHAT_ID" lineage-*-signed.zip lineage-*-signed.zip.sha256
+          telegram-upload --to "$TG_CHAT_ID" lineage-*-signed.zip lineage-*-signed.zip.sha256
