@@ -35,9 +35,9 @@ class PruningTests(unittest.TestCase):
             self.put('prebuilts/gradle-plugin/' + p, 'required')
         self.put('prebuilts/gradle-plugin/unused/old.jar', 'remove')
         self.put('prebuilts/gradle-plugin/unused/LICENSE', 'legal')
-        self.put('prebuilts/clang/host/darwin-x86/Android.bp', 'filegroups')
-        self.put('prebuilts/clang/host/darwin-x86/NOTICE', 'legal')
-        self.put('prebuilts/clang/host/darwin-x86/bin/clang', 'macOS')
+        self.put('prebuilts/jdk/jdk11/darwin-x86/Android.bp', 'filegroups')
+        self.put('prebuilts/jdk/jdk11/darwin-x86/NOTICE', 'legal')
+        self.put('prebuilts/jdk/jdk11/darwin-x86/bin/java', 'macOS')
         self.put('prebuilts/clang/host/linux-x86/clang-r370808/bin/clang', 'old')
         self.put('tools/dexter/testdata/golden', 'fixture')
 
@@ -60,9 +60,9 @@ class PruningTests(unittest.TestCase):
         self.run_prune(True)
         self.assertFalse((self.root / 'tools/dexter/testdata').exists())
         self.assertFalse((self.root / 'prebuilts/gradle-plugin/unused/old.jar').exists())
-        self.assertFalse((self.root / 'prebuilts/clang/host/darwin-x86/bin/clang').exists())
-        for name in ('prebuilts/clang/host/darwin-x86/Android.bp',
-                     'prebuilts/clang/host/darwin-x86/NOTICE',
+        self.assertFalse((self.root / 'prebuilts/jdk/jdk11/darwin-x86/bin/java').exists())
+        for name in ('prebuilts/jdk/jdk11/darwin-x86/Android.bp',
+                     'prebuilts/jdk/jdk11/darwin-x86/NOTICE',
                      'prebuilts/gradle-plugin/unused/LICENSE',
                      'prebuilts/remoteexecution-client/live/rewrapper'):
             self.assertTrue((self.root / name).is_file(), name)
@@ -77,19 +77,30 @@ class PruningTests(unittest.TestCase):
         self.assertTrue((self.root / 'tools/dexter/testdata/golden').is_file())
 
     def test_candidate_with_build_metadata_aborts(self):
-        self.put('tools/dexter/testdata/Android.bp', 'new dependency')
-        with self.assertRaises(ValueError):
-            self.run_prune(True)
-        self.assertTrue((self.root / 'prebuilts/gradle-plugin/unused/old.jar').is_file())
+        for name in ('Android.bp', 'Android.mk', 'Blueprint', 'METADATA', 'OWNERS'):
+            with self.subTest(name=name):
+                metadata = self.put('tools/dexter/testdata/' + name, 'new dependency')
+                with self.assertRaises(ValueError):
+                    self.run_prune(True)
+                self.assertTrue((self.root / 'prebuilts/gradle-plugin/unused/old.jar').is_file())
+                metadata.unlink()
 
-    def test_all_historical_whole_candidates_are_removed(self):
+    def test_old_clang_python_package_metadata_does_not_block_pruning(self):
+        for version in ('r377782c', 'r377782d'):
+            for package in ('pip-19.2.3', 'setuptools-41.2.0'):
+                self.put(f'prebuilts/clang/host/linux-x86/clang-{version}/'
+                         f'python3/lib/python3.8/site-packages/{package}.dist-info/METADATA',
+                         'Python package metadata')
+        self.run_prune(True)
+        for version in ('r377782c', 'r377782d'):
+            self.assertFalse((self.root / 'prebuilts/clang/host/linux-x86' /
+                              ('clang-' + version)).exists())
+
+    def test_only_subproject_payloads_remain_whole_pruning_candidates(self):
         expected = {
             'prebuilts/clang/host/linux-x86/clang-' + v
             for v in ('r370808', 'r370808b', 'r377782b', 'r377782c', 'r377782d')
-        } | {'prebuilts/android-emulator/linux-x86_64',
-             'prebuilts/rust/linux-x86/1.34.2', 'tools/dexter/testdata',
-             'developers/build', 'lineage/wiki', 'lineage/website',
-             'lineage/contributors-cloud-generator'}
+        } | {'prebuilts/rust/linux-x86/1.34.2', 'tools/dexter/testdata'}
         self.assertEqual(set(pruning.WHOLE), expected)
         for name in expected:
             self.put(name + '/payload', 'unused')
@@ -124,6 +135,14 @@ class PruningTests(unittest.TestCase):
 
 
 class SafetyTests(unittest.TestCase):
+    def test_setup_pins_manifest_with_build_only_and_darwin_exclusions(self):
+        setup = (SCRIPTS.parent / 'setup_rom.sh').read_text()
+        self.assertIn(
+            'clone https://github.com/bimuafaq/local_manifests.git '
+            '29ce28719d7c7bc2dd29008e4de49d28772a9341 rom', setup)
+        self.assertLess(setup.index('cp rom/lineageos-18.1/*.xml'),
+                        setup.index('repo sync -c'))
+
     def test_setup_rejects_nonempty_checkout(self):
         import os
         with tempfile.TemporaryDirectory() as directory:

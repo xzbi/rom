@@ -11,11 +11,9 @@ import shutil
 OLD_CLANG = ('r370808', 'r370808b', 'r377782b', 'r377782c', 'r377782d')
 KEEP_CLANG = ('r383902b1', 'r353983c1', 'r383902b', 'r383902', '3289846',
               'r353983c', 'r365631c')
+# Whole projects are excluded by the pinned local manifest before sync.
 WHOLE = tuple('prebuilts/clang/host/linux-x86/clang-' + v for v in OLD_CLANG) + (
-    'prebuilts/android-emulator/linux-x86_64',
     'prebuilts/rust/linux-x86/1.34.2', 'tools/dexter/testdata',
-    'developers/build', 'lineage/wiki', 'lineage/website',
-    'lineage/contributors-cloud-generator',
 )
 LICENSE = re.compile(r'license|licence|notice|copying|copyright', re.I)
 BUILD = {'Android.bp', 'Android.mk', 'Blueprint', 'METADATA', 'OWNERS'}
@@ -87,6 +85,7 @@ def prune(root, apply=False, report=None):
         check_path(p)
     hashes = {str(p.relative_to(root)): sha(p) for p in keep}
     selective = [gradle]
+    # Shared projects still contain Darwin payloads after Darwin-only exclusions.
     for base, dirs, _ in os.walk(root / 'prebuilts', followlinks=False):
         for name in dirs[:]:
             path = Path(base) / name
@@ -111,7 +110,10 @@ def prune(root, apply=False, report=None):
         if p.is_dir():
             whole.append(p)
     for p in whole:
-        if any(f.name in BUILD for f in files(p)):
+        # Bundled pip/setuptools METADATA is not Android build metadata.
+        if any(f.name in BUILD and not f.relative_to(p).match(
+                'python3/lib/python*/site-packages/*.dist-info/METADATA')
+               for f in files(p)):
             raise ValueError('Unexpected metadata in candidate: ' + str(p))
     for p in remove + whole:
         if not p.is_relative_to(root) or p.is_relative_to(rbe):

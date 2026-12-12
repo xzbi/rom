@@ -79,7 +79,9 @@ Setup hanya menerima directory source **kosong**, dan membutuhkan setidaknya **8
 
 `.repo` dipertahankan secara default untuk build lokal. CI memakai `REMOVE_REPO_METADATA=1` setelah menyimpan resolved manifest ke `reports/`. `scripts/debloat-runner.sh` menolak berjalan di luar disposable GitHub-hosted runner; gunakan `--dry-run` untuk melihat rencananya. Script mempertahankan internals runner, Node, Python sistem, Docker, JDK 11/17; tidak memakai blanket `apt autoremove`.
 
-Pruning khusus layout Android 11/RMX2185: membuang payload macOS, lima Clang lama, Rust 1.34.2, emulator, fixture/docs, dan JAR Gradle berlebih. RBE, JDK tree 8/9/11, Clang wajib, CTS, ABI dumps, dan source inti dijaga. Layout tidak cocok → abort.
+Local manifests dipin ke `29ce28719d7c7bc2dd29008e4de49d28772a9341`: project infra `lineage/`, `developers/build`, emulator, dan delapan prebuilt Darwin sudah dikecualikan sebelum sync, bukan dihapus ulang oleh pruning.
+
+Pruning khusus layout Android 11/RMX2185 hanya menangani payload tersisa: macOS dalam repo campuran (metadata build/license tetap dijaga), lima Clang lama, Rust 1.34.2, fixture Dexter, dan JAR Gradle berlebih. RBE, JDK tree 8/9/11 Linux, Clang wajib, CTS, ABI dumps, dan source inti dijaga. Layout tidak cocok → abort.
 
 Build/validasi target-files gagal → tidak menghapus intermediates atau memulai signing. Jika signing gagal setelah cleanup, pindahkan output signing parsial lalu ulang `./resign-ota.sh` dari root AOSP. **Jangan ulang `mka otatools`**: tools sudah dibuild, intermediates sudah dihapus.
 

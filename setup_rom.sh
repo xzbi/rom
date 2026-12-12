@@ -32,7 +32,7 @@ clone() {
 }
 
 repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --depth=1 --no-clone-bundle
-clone https://github.com/bimuafaq/local_manifests.git 67dfb03d2a3e4fa1a953260809a66fef07a783f0 rom
+clone https://github.com/bimuafaq/local_manifests.git 29ce28719d7c7bc2dd29008e4de49d28772a9341 rom
 mkdir -p .repo/local_manifests
 cp rom/lineageos-18.1/*.xml .repo/local_manifests/
 repo sync -c -j"$SYNC_JOBS" --no-clone-bundle --no-tags --optimized-fetch
