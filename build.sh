@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
 set -euo pipefail
+OUT="~/rom/out/target/product/RMX2185"
 
 do_sync() {
     
@@ -27,7 +28,6 @@ do_sync() {
 }
 
 do_build() {
-    OUT="$PWD/out/target/product/RMX2185"
     local status=0
 
     source build/envsetup.sh
@@ -60,26 +60,18 @@ PY
 }
 
 do_signed() {
-    export OUT="$PWD/out/target/product/RMX2185"
-    HOST="$PWD/out/host/linux-x86"
-    KEYS="$PWD/vendor/lineage-priv/keys"
-    export JAVA_HOME="$PWD/prebuilts/jdk/jdk11/linux-x86"
-    export PATH="$JAVA_HOME/bin:$HOST/bin:$PATH"
-    export TMPDIR="$PWD/out/signing-tmp"
-    mkdir -p "$TMPDIR"
+    export PATH=$PWD/out/host/linux-x86/bin:$PATH
     SIGNED_TARGET="$OUT/signed-target_files.zip"
     SIGNED_OTA="$OUT/lineage-18.1-$(date +%Y%m%d)-UNOFFICIAL-RMX2185-signed.zip"
 
-    shopt -s nullglob
-    inputs=("$OUT"/obj/PACKAGING/target_files_intermediates/*-target_files-*.zip)
-    (( ${#inputs[@]} == 1 )) || { echo 'Expected one target-files ZIP.' >&2; exit 1; }
-    [[ ! -e "$SIGNED_TARGET" && ! -e "$SIGNED_OTA" ]] || {
-        echo 'Move existing signing outputs before retrying.' >&2; exit 1;
-    }
-    {
-        sign_target_files_apks -o -d "$KEYS" "${inputs[0]}" "$SIGNED_TARGET"
-        ota_from_target_files --path "$HOST" -k "$KEYS/releasekey" "$SIGNED_TARGET" "$SIGNED_OTA"
-        python3 - "$SIGNED_OTA" <<'PY'
+    sign_target_files_apks -o -d vendor/lineage-priv/keys \
+     $OUT/obj/PACKAGING/target_files_intermediates/*-target_files-*.zip \
+     $SIGNED_TARGET
+    ota_from_target_files -k vendor/lineage-priv/keys/releasekey \
+     $OUT/signed-target_files.zip \
+     $SIGNED_OTA
+
+     python3 - "$SIGNED_OTA" <<'PY'
 import sys
 import zipfile
 with zipfile.ZipFile(sys.argv[1]) as archive:
