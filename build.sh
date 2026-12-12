@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 set -euo pipefail
-OUT="~/rom/out/target/product/RMX2185"
+OUT="$PWD/rom/out/target/product/RMX2185"
 
 do_sync() {  
     git config --global user.name user
@@ -9,39 +9,32 @@ do_sync() {
     git config --global color.ui false
 
     repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --depth=1 --no-clone-bundle
-    git clone --depth=1 -b main https://github.com/bimuafaq/local_manifests.git .repo/local_manifests
-    find .repo/local_manifests -mindepth 1 -maxdepth 1 ! -name lineageos-18.1 -exec rm -rf -- {} +
-    cp .repo/local_manifests/lineageos-18.1/*.xml .repo/local_manifests/
+    git clone --depth=1 https://github.com/bimuafaq/local_manifests .repo/local_manifests
+    
     repo sync -c -j4 --no-clone-bundle --no-tags --optimized-fetch
-
-    .repo/local_manifests/lineageos-18.1/patches/patches_apply.sh
+    .repo/local_manifests/patches/patches_apply.sh
 
     rm -rf external/chromium-webview vendor/extra
-    git clone --depth=1 -b master https://github.com/LineageOS/android_external_chromium-webview.git external/chromium-webview
-    git clone --depth=1 -b master https://github.com/bimuafaq/android_vendor_extra.git vendor/extra
+    git clone --depth=1 -b master https://github.com/LineageOS/android_external_chromium-webview external/chromium-webview
+
+    git clone --depth=1 -b master https://github.com/bimuafaq/android_vendor_extra vendor/extra
+
     rm -rf prebuilts/remoteexecution-client/{latest,live}
     wget -qO- https://github.com/bimuafaq/android_vendor_extra/releases/download/reclient/reclient.tar.gz | tar -xz -C prebuilts/remoteexecution-client/
-    python3 "$BOT_ROOT/scripts/prune-source.py" --apply --root "$PWD" --report "$REPORTS/prune.json"
+    python3 prune-source.py --apply --root "$PWD" --report prune.json
     rm -rf .repo
     df -h .
 }
 
 do_build() {
-    local status=0
-
     source build/envsetup.sh
     breakfast RMX2185 user
-    m target-files-package otatools -j4 2>&1 | tee "build-target-files-$(date +%Y%m%d-%H%M%S).log" || status=$?
-    set -u
-    echo "Build stage exit status: $status" >&2
-    (( status == 0 )) || return "$status"
+    m target-files-package otatools -j4 2>&1 | tee "build-target-files-$(date +%Y%m%d-%H%M%S).log"
    
     shopt -s nullglob
     inputs=("$OUT"/obj/PACKAGING/target_files_intermediates/*-target_files-*.zip)
     (( ${#inputs[@]} == 1 )) || { echo 'Expected one target-files ZIP.' >&2; exit 1; }
-    for tool in sign_target_files_apks ota_from_target_files; do
-        test -x "out/host/linux-x86/bin/$tool"
-    done
+
     python3 - "${inputs[0]}" <<'PY'
 import sys
 import zipfile
@@ -53,7 +46,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
 print('Target-files validated.')
 PY
     sha256sum "${inputs[0]}" > "${inputs[0]}.sha256"
-    rm -rf -- "$OUT/symbols" "$PWD/out/soong/.intermediates"
+    rm -rf "$OUT/symbols" "$PWD/out/soong/.intermediates"
     sha256sum -c "${inputs[0]}.sha256"
     df -h .
 }
@@ -81,6 +74,14 @@ PY
         (cd "$OUT" && sha256sum "$(basename "$SIGNED_OTA")") > "$SIGNED_OTA.sha256"
         echo "Selesai: $SIGNED_OTA"
     } 2>&1 | tee "signed-ota-$(date +%Y%m%d-%H%M%S).log"
+}
+
+do_upload() 
+    cd $OUT
+    printf '%s' "$TG_CONF" | base64 --decode > config.zip
+    python3 -m pip install gdown telegram-upload telethon hachoir cryptg click
+    mkdir -p ~/.config && unzip -oq config.zip -d ~/.config
+    telegram-upload --to "$TG_CHAT_ID" lineage-*-RMX2185-signed.zip lineage-*-RMX2185-signed.zip.sha256
 }
 
 case "${1:-}" in
