@@ -14,45 +14,60 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
-
     defaults:
       run:
         shell: bash
+
     env:
       AOSP_DIR: ${{ github.workspace }}/../aosp
       PREP_REPORT_DIR: ${{ github.workspace }}/reports
       REMOVE_REPO_METADATA: '1'
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
         with:
           persist-credentials: false
+
       - name: Free disk
         run: ./scripts/debloat-runner.sh
+
       - name: Install dependencies
         run: ./scripts/install-deps.sh
+
       - name: Prepare source
         run: ./setup_rom.sh
+
       - name: Build target-files, clean intermediates, sign OTA
+        working-directory: ${{ env.AOSP_DIR }}
         env:
           BB_API_KEY: ${{ secrets.BB_API_KEY }}
           JOBS: '2'
           TIMEOUT: 4h
-        run: |
-          cd "$AOSP_DIR"
-          ./build.sh
+        run: ./build.sh
+
       - name: Validate OTA files
+        working-directory: ${{ env.AOSP_DIR }}/out/target/product/RMX2185
         run: |
-          cd "$AOSP_DIR/out/target/product/RMX2185"
           shopt -s nullglob
           files=(lineage-*-RMX2185-signed.zip)
           (( ${#files[@]} == 1 ))
           test -s "${files[0]}"
           test -s "${files[0]}.sha256"
           sha256sum -c "${files[0]}.sha256"
+
+      - name: Set up Python 3.10 for Telegram
+        id: telegram_python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.10'
+          update-environment: false
+
       - name: Upload to Telegram
         if: ${{ success() }}
+        working-directory: ${{ env.AOSP_DIR }}/out/target/product/RMX2185
         env:
+          UPLOAD_PYTHON: ${{ steps.telegram_python.outputs.python-path }}
           TG_CONF: ${{ secrets.TELEGRAM_UPLOAD_CONF }}
           TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
@@ -61,16 +76,12 @@ jobs:
           umask 077
           upload_dir=$(mktemp -d)
           trap 'rm -rf -- "$upload_dir"' EXIT
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends python3-venv
-          python3 -m venv "$upload_dir/venv"
-          # setuptools supplies distutils required by telegram-upload on Python 3.12.
-          "$upload_dir/venv/bin/python" -m pip install --disable-pip-version-check telegram-upload==0.7.1 setuptools
+          "$UPLOAD_PYTHON" -m venv "$upload_dir/venv"
+          "$upload_dir/venv/bin/python" -m pip install --disable-pip-version-check telegram-upload==0.7.1
           printf '%s' "$TG_CONF" | base64 --decode > "$upload_dir/config.zip"
           export TELEGRAM_UPLOAD_CONFIG_DIRECTORY="$upload_dir/config"
-          python3 -m zipfile -e "$upload_dir/config.zip" "$TELEGRAM_UPLOAD_CONFIG_DIRECTORY"
+          "$upload_dir/venv/bin/python" -m zipfile -e "$upload_dir/config.zip" "$TELEGRAM_UPLOAD_CONFIG_DIRECTORY"
           test -s "$TELEGRAM_UPLOAD_CONFIG_DIRECTORY/telegram-upload.json"
           test -s "$TELEGRAM_UPLOAD_CONFIG_DIRECTORY/telegram-upload.session"
-          cd "$AOSP_DIR/out/target/product/RMX2185"
           "$upload_dir/venv/bin/telegram-upload" --to "$TG_CHAT_ID" \
             lineage-*-RMX2185-signed.zip lineage-*-RMX2185-signed.zip.sha256 </dev/null

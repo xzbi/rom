@@ -49,7 +49,11 @@ Secrets:
 
 RBE tetap dipertahankan. Key hard-coded upstream diganti dengan pembacaan environment, bukan disalin ke source. Jangan upload log Soong/environment karena bisa memuat RBE headers; rotate key yang pernah terpublikasi.
 
-Upload memakai **[`telegram-upload`](https://github.com/Nekmo/telegram-upload)** dengan session akun Telegram, bukan token bot. Dependency dipasang dalam venv; tidak memakai `sudo pip` atau mengubah Python sistem. Telethon, hachoir, cryptg, dan click sudah menjadi dependency paket ini.
+Upload memakai **[`telegram-upload==0.7.1`](https://pypi.org/project/telegram-upload/)** dengan session akun Telegram, bukan token bot. Khusus uploader, **[`actions/setup-python@v7`](https://github.com/actions/setup-python)** memasang **Python 3.10**, lalu executable dari output `python-path` dipakai untuk membuat venv. Python 3.12 sistem tetap dipakai tahap persiapan/build; PATH global tidak diubah. Telethon, hachoir, cryptg, dan click sudah menjadi dependency `telegram-upload`.
+
+Setup Python 3.10 dijalankan **setelah build dan validasi OTA**, bukan sebelum debloat yang menghapus `/opt/hostedtoolcache/Python`. Tidak perlu APT/PPA tambahan, `sudo pip`, atau workaround `setuptools` untuk Python 3.12. Python 3.10 termasuk rentang 3.7–3.11 yang didokumentasikan didukung oleh `telegram-upload`.
+
+Workflow mengikuti [syntax resmi GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax): trigger manual di `on`, permission read-only, shell default di job, directory eksekusi lewat `working-directory`, input action di `with`, dan secrets di `env` masing-masing step yang membutuhkannya.
 
 - Harus ada tepat satu signed OTA, tidak kosong, dengan SHA-256 valid sebelum upload.
 - Hanya signed OTA dan `.sha256` yang diupload, bukan seluruh ZIP build atau konfigurasi session.

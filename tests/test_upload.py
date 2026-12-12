@@ -44,22 +44,19 @@ class TelegramUploadTests(unittest.TestCase):
                 temporary.mkdir()
                 fakebin = root / 'bin'
                 fakebin.mkdir()
-                sudo = fakebin / 'sudo'
-                sudo.write_text('#!/bin/sh\nexit 0\n')
-                sudo.chmod(0o755)
                 # Stub only venv/pip and upload; use real Python ZIP extraction.
-                python = fakebin / 'python3'
+                python = fakebin / 'python3.10'
                 python.write_text(f'#!{sys.executable}\n' + textwrap.dedent('''\
                     import os
                     from pathlib import Path
                     import sys
+                    if sys.argv[1:3] == ['-m', 'pip']:
+                        sys.exit(0)
                     if sys.argv[1:3] != ['-m', 'venv']:
                         os.execv(sys.executable, [sys.executable, *sys.argv[1:]])
                     binary = Path(sys.argv[3]) / 'bin'
                     binary.mkdir(parents=True)
-                    pip = binary / 'python'
-                    pip.write_text('#!/bin/sh\\nexit 0\\n')
-                    pip.chmod(0o755)
+                    (binary / 'python').symlink_to(Path(__file__).resolve())
                     upload = binary / 'telegram-upload'
                     upload.write_text('#!' + sys.executable + '\\n' +
                         'import json, os, sys\\nfrom pathlib import Path\\n' +
@@ -74,10 +71,12 @@ class TelegramUploadTests(unittest.TestCase):
                 python.chmod(0o755)
                 log = root / 'upload.json'
                 env = dict(os.environ, PATH=str(fakebin) + ':' + os.environ['PATH'],
+                           UPLOAD_PYTHON=str(python),
                            AOSP_DIR=str(root / 'aosp'), TMPDIR=str(temporary), TG_CONF=conf,
                            TG_CHAT_ID='' if scenario == 'missing chat' else '-100123',
                            UPLOAD_LOG=str(log), UPLOAD_STATUS='23' if scenario == 'upload failure' else '0')
                 result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script],
+                                        cwd=product,
                                         env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode == 0, scenario == 'success', result.stderr)
                 self.assertEqual(list(temporary.iterdir()), [], 'temporary credentials left behind')

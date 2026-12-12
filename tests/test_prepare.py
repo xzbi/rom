@@ -193,6 +193,19 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('tailscale/', workflow)
         self.assertNotIn('while true', workflow)
 
+    def test_python_310_is_set_up_only_after_build_and_cleanup(self):
+        workflow = (SCRIPTS.parent / '.github/workflows/build.yml').read_text()
+        setup = workflow.index('      - name: Set up Python 3.10 for Telegram')
+        self.assertLess(workflow.index('      - name: Free disk'), setup)
+        self.assertLess(workflow.index('      - name: Validate OTA files'), setup)
+        self.assertLess(setup, workflow.index('      - name: Upload to Telegram'))
+        self.assertIn('uses: actions/setup-python@v7', workflow)
+        self.assertIn("python-version: '3.10'", workflow)
+        self.assertIn('update-environment: false', workflow)
+        self.assertIn('UPLOAD_PYTHON: ${{ steps.telegram_python.outputs.python-path }}', workflow)
+        self.assertIn('"$UPLOAD_PYTHON" -m venv', workflow)
+        self.assertNotIn('sudo apt-get', workflow)
+
 
 class UploadValidationTests(unittest.TestCase):
     def test_upload_validation_accepts_only_one_unchanged_ota_with_checksum(self):
@@ -221,6 +234,7 @@ class UploadValidationTests(unittest.TestCase):
                 elif scenario == 'corrupt OTA':
                     ota.write_bytes(b'changed')
                 result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script],
+                                        cwd=product,
                                         env=dict(os.environ, AOSP_DIR=str(root)),
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode == 0, scenario == 'valid', result.stderr)
