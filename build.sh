@@ -2,17 +2,34 @@
 # Fresh RMX2185 source -> target-files + otatools -> validated signed OTA.
 set -euo pipefail
 BOT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-export AOSP_DIR="${AOSP_DIR:-$HOME/bi/aosp}"
+export AOSP_DIR="${AOSP_DIR:-${GITHUB_WORKSPACE:-$PWD}/aosp}"
+# Check the literal path before mkdir/cd can follow any linked component.
+aosp_path=$AOSP_DIR
+[[ $aosp_path == /* ]] || aosp_path=$PWD/$aosp_path
+while [[ -n $aosp_path && $aosp_path != / ]]; do
+    if [[ -L $aosp_path ]]; then
+        echo "Source directory must not contain symlink components: $AOSP_DIR" >&2
+        exit 1
+    fi
+    aosp_path=${aosp_path%/*}
+done
 REPORTS="${PREP_REPORT_DIR:-$BOT_ROOT/reports}"
 mkdir -p "$AOSP_DIR" "$REPORTS"
 REPORTS="$(cd "$REPORTS" && pwd -P)"
 cd "$AOSP_DIR"
 ROOT=$PWD
 OUT="$ROOT/out/target/product/RMX2185"
-if [[ -n $(find . -mindepth 1 -maxdepth 1 -print -quit) ]]; then
-    echo "Source directory must be empty: $AOSP_DIR" >&2
+# Only the private keys checkout may exist before repo init/sync.
+if [[ -n $(find . -mindepth 1 \
+    -path './vendor/lineage-priv/keys' -type d -prune -o \
+    ! \( -type d \( -path './vendor' -o -path './vendor/lineage-priv' \) \) \
+    -print -quit) ]]; then
+    echo "Source directory must be empty except vendor/lineage-priv/keys: $AOSP_DIR" >&2
     exit 1
 fi
+[[ -d vendor/lineage-priv/keys ]] || {
+    echo 'Check out signing keys into vendor/lineage-priv/keys before building.' >&2; exit 1;
+}
 # The measured fresh checkout needs about 80 GiB before pruning.
 free_kib=$(df -Pk . | awk 'NR==2 {print $4}')
 (( free_kib >= 85 * 1024 * 1024 )) || {
@@ -50,8 +67,6 @@ p = Path('vendor/extra/vendorsetup.sh')
 p.write_text(re.sub(r'^\s*export BB_API_KEY=.*$',
                     'export BB_API_KEY="${BB_API_KEY:-}"', p.read_text(), flags=re.M))
 PY
-clone https://github.com/bimuafaq/keys.git HEAD vendor/lineage-priv/keys
-printf '\nWARNING: public repository signing keys are for experiments, not production.\n'
 
 archive=$(mktemp)
 trap 'rm -f -- "$archive"' EXIT

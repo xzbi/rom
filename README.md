@@ -5,7 +5,7 @@ Repo khusus build, signing OTA, dan upload hasil ke Telegram. Tidak menyediakan 
 ## Alur
 
 ```text
-Free disk → install dependencies
+Free disk → install dependencies → checkout private signing keys
 → sync source + patch + WebView/vendor/keys/RBE
 → prune source + simpan resolved manifest + hapus .repo (CI)
 → build target-files-package + otatools
@@ -36,12 +36,13 @@ scripts/
 tests/                  # Tes offline persiapan, build, dan upload
 ```
 
-Jalankan `./build.sh` dari repo bot; script berpindah ke `AOSP_DIR` dan menjalankan persiapan sampai signing dalam satu alur. Hanya `resign-ota.sh` yang disalin ke root AOSP untuk retry signing tanpa kompilasi ulang.
+Jalankan `./build.sh` dari repo bot; source berada di `${GITHUB_WORKSPACE}/aosp` pada Actions atau `$PWD/aosp` secara lokal, bukan di home. `AOSP_DIR` tetap bisa dioverride. Script berpindah ke source dan menjalankan persiapan sampai signing dalam satu alur. Hanya `resign-ota.sh` yang disalin ke root AOSP untuk retry signing tanpa kompilasi ulang.
 
 ## Secret dan upload Telegram
 
 Secrets:
 
+- **`PAT`**: akses baca ke repo private `bimuafaq/keys` (fine-grained PAT: repository tersebut dengan `Contents: read`). Dipakai hanya oleh `actions/checkout@v7`, dengan `persist-credentials: false`.
 - **`BB_API_KEY`**: RBE BuildBuddy melalui `vendorsetup.sh`.
 - **`TELEGRAM_UPLOAD_CONF`**: base64 dari ZIP berisi `telegram-upload.json` dan `telegram-upload.session` yang sudah login, keduanya langsung di root ZIP (bukan folder `.config/`). Gunakan konfigurasi session default, bukan path absolut ke mesin lama.
 - **`TELEGRAM_CHAT_ID`**: tujuan upload yang dapat diakses akun session tersebut.
@@ -59,7 +60,7 @@ Workflow mengikuti [syntax resmi GitHub Actions](https://docs.github.com/en/acti
 - Konfigurasi diekstrak ke directory sementara berizin privat; trap membersihkan konfigurasi dan venv saat step keluar, termasuk ketika upload gagal. Session tidak valid gagal tanpa menunggu input login interaktif.
 - **Session memberi akses akun Telegram.** Simpan hanya sebagai secret; jangan commit, kirim ke chat, atau tampilkan isinya dalam log. Hindari memakai session yang sama bersamaan di mesin lain.
 - Batas file akun biasa 2 GiB, Premium 4 GiB. File melebihi batas akan gagal; workflow tidak memecah ROM otomatis.
-- Tidak perlu `PAT`, tag release, atau permission `contents: write`. Secret lama `PAT` dan `TS_AUTHKEY` tidak dipakai lagi dan boleh dihapus dari pengaturan repository.
+- `PAT` hanya untuk checkout keys, bukan GitHub Release. Tidak perlu tag release atau permission `contents: write`; secret lama `TS_AUTHKEY` tidak dipakai.
 
 ## Build lokal
 
@@ -67,12 +68,13 @@ Pada Ubuntu 24.04 amd64 dengan disk cukup:
 
 ```bash
 ./scripts/install-deps.sh
-AOSP_DIR="$HOME/bi/aosp" ./build.sh
+git clone git@github.com:bimuafaq/keys.git aosp/vendor/lineage-priv/keys
+./build.sh
 ```
 
 Sebaiknya inject `BB_API_KEY` lewat environment/secret manager, jangan tulis nilai asli di shell history.
 
-`build.sh` hanya menerima directory source **kosong**, dan membutuhkan setidaknya **85 GiB kosong sebelum sync**. Runner standar tidak dijamin cukup; pilih runner/disk lebih besar jika pemeriksaan ini gagal. Cleanup tidak bisa menambah kapasitas fisik.
+`build.sh` hanya menerima directory source **kosong selain checkout `vendor/lineage-priv/keys`**, dan membutuhkan setidaknya **85 GiB kosong sebelum sync**. Actions checkout langsung ke `${{ env.AOSP_DIR }}/vendor/lineage-priv/keys`; script tidak clone atau menimpa keys lagi. Directory `aosp/` diabaikan Git repo bot agar source dan private keys tidak ikut ter-commit. Runner standar tidak dijamin cukup; pilih runner/disk lebih besar jika pemeriksaan ini gagal. Cleanup tidak bisa menambah kapasitas fisik.
 
 `.repo` dipertahankan secara default untuk build lokal. CI memakai `REMOVE_REPO_METADATA=1` setelah menyimpan resolved manifest ke `reports/`. `scripts/debloat-runner.sh` menolak berjalan di luar disposable GitHub-hosted runner; gunakan `--dry-run` untuk melihat rencananya. Script mempertahankan internals runner, Node, Python sistem, Docker, JDK 11/17; tidak memakai blanket `apt autoremove`.
 
@@ -84,9 +86,9 @@ Build/validasi target-files gagal → tidak menghapus intermediates atau memulai
 
 ## Batas keamanan dan reproducibility
 
-- Default signing keys berasal dari repo publik `bimuafaq/keys`, hanya untuk eksperimen; `releasekey` pada eksperimen upstream menunjuk `testkey`. **Bukan private production keys.** Ganti sebelum distribusi serius; jangan commit/upload private keys.
+- Signing keys diambil dari repo private `bimuafaq/keys` memakai `PAT`. Jangan commit/upload private keys ke repo bot atau Telegram. Keys yang pernah dipublikasikan tetap harus diganti; membuat repo private tidak memulihkan kerahasiaan keys lama.
 - CRC, keberadaan metadata, dan SHA-256 bukan verifikasi signature atau jaminan ROM aman diboot/flash. Tidak ada tes perangkat otomatis.
-- Local manifests dan vendor extra dipin ke commit; WebView `master`, keys `HEAD`, dan beberapa branch project masih bergerak. Reclient tidak dicek SHA-256; dua `.deb` legacy tetap dicek. Build belum hermetic/reproducible.
+- Local manifests dan vendor extra dipin ke commit; WebView `master`, default branch keys, dan beberapa branch project masih bergerak. Reclient tidak dicek SHA-256; dua `.deb` legacy tetap dicek. Build belum hermetic/reproducible.
 - Actions memakai version tags, bukan commit SHA. Pin SHA jika membutuhkan kontrol supply-chain lebih ketat.
 
 ## Cek lokal tanpa build

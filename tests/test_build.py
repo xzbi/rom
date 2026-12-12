@@ -17,7 +17,8 @@ BOT = Path(__file__).resolve().parents[1]
 
 
 class BuildPipelineTests(unittest.TestCase):
-    def run_fixture(self, build_status=0, valid_zip=True, sync_status=0, breakfast_status=0):
+    def run_fixture(self, build_status=0, valid_zip=True, sync_status=0, breakfast_status=0,
+                    workspace=True):
         self.assertTrue((BOT / 'build.sh').is_file(), 'Missing unified root build.sh')
         with tempfile.TemporaryDirectory(prefix='rom build ') as directory:
             root = Path(directory)
@@ -29,6 +30,13 @@ class BuildPipelineTests(unittest.TestCase):
             fakebin = root / 'bin'
             fakebin.mkdir()
             events = root / 'events.jsonl'
+            keys = source / 'vendor/lineage-priv/keys'
+            keys.mkdir(parents=True)
+            (keys / '.git').mkdir()
+            (keys / '.git/HEAD').write_text('private checkout fixture')
+            for key in ('releasekey', 'platform', 'shared', 'media'):
+                for ext in ('pk8', 'x509.pem'):
+                    (keys / (key + '.' + ext)).write_text('private fixture')
 
             def put(name, content, executable=False):
                 path = template / name
@@ -121,25 +129,30 @@ class BuildPipelineTests(unittest.TestCase):
                        '        (p / "setup_device.xml").write_text("<manifest/>\\n")\n'
                        '        (p / "patches/patches_apply.sh").write_text("cat <<EOF\\n\\nEOF\\n")\n'
                        '    elif dest.name == "extra":\n'
-                       '        (dest / "vendorsetup.sh").write_text("export BB_API_KEY=upstream-placeholder\\n")\n'
-                       '    elif dest.name == "keys":\n'
-                       '        for key in ("releasekey", "platform", "shared", "media"):\n'
-                       '            for ext in ("pk8", "x509.pem"):\n'
-                       '                (dest / (key + "." + ext)).write_text("fixture")\n',
+                       '        (dest / "vendorsetup.sh").write_text("export BB_API_KEY=upstream-placeholder\\n")\n',
             }
             for name, script in commands.items():
                 path = fakebin / name
                 path.write_text(prelude + script)
                 path.chmod(0o755)
             stages = root / 'stages'
-            env = dict(os.environ, AOSP_DIR=str(source), PREP_REPORT_DIR=str(root / 'reports'),
+            env = dict(os.environ, HOME=str(root / 'unused home'), GITHUB_WORKSPACE=str(root),
+                       PREP_REPORT_DIR=str(root / 'reports'),
                        REMOVE_REPO_METADATA='1', PATH=str(fakebin) + ':' + os.environ['PATH'],
                        TEMPLATE=str(template), CLIENT=str(client), EVENTS=str(events), STAGES=str(stages),
                        BUILD_STATUS=str(build_status), SYNC_STATUS=str(sync_status),
                        BREAKFAST_STATUS=str(breakfast_status), JOBS='99', SYNC_JOBS='99',
                        LUNCH_TARGET='invalid-ignored')
-            result = subprocess.run(['bash', str(bot / 'build.sh')], cwd=root, env=env,
+            env.pop('AOSP_DIR', None)
+            env.pop('KEYS_DIR', None)
+            if not workspace:
+                env.pop('GITHUB_WORKSPACE', None)
+            result = subprocess.run(['bash', str(bot / 'build.sh')],
+                                    cwd=bot if workspace else root, env=env,
                                     capture_output=True, text=True)
+            self.assertFalse((root / 'unused home').exists(), 'Source was created under HOME')
+            if not any((build_status, sync_status, breakfast_status)) and valid_zip:
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertFalse((source / 'build.sh').exists(), 'Build entry point was copied into source')
             if not sync_status:
                 self.assertEqual((source / target_rel).read_bytes(), original)
@@ -149,7 +162,13 @@ class BuildPipelineTests(unittest.TestCase):
                               (source / 'vendor/extra/vendorsetup.sh').read_text())
                 self.assertTrue((root / 'reports/manifest-resolved.xml').is_file())
                 self.assertTrue((root / 'reports/prune.json').is_file())
+                for key in keys.glob('*.pk8'):
+                    self.assertEqual((source / 'vendor/lineage-priv/keys' / key.name).read_text(),
+                                     'private fixture', 'Checked-out signing keys were not used')
+                self.assertEqual((keys / '.git/HEAD').read_text(), 'private checkout fixture')
             calls = [json.loads(line) for line in events.read_text().splitlines()]
+            self.assertFalse(any('https://github.com/bimuafaq/keys.git' in args
+                                 for tool, args in calls if tool == 'git'))
             self.assertIn(['repo', ['sync', '-c', '-j4', '--no-clone-bundle', '--no-tags',
                                     '--optimized-fetch']], calls)
             return (result, (source / 'out/soong/.intermediates/keep-on-failure').exists(),
@@ -158,6 +177,13 @@ class BuildPipelineTests(unittest.TestCase):
 
     def test_success_prepares_builds_validates_cleans_and_signs(self):
         result, preserved, signed, stages = self.run_fixture()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(preserved)
+        self.assertEqual(len(signed), 1)
+        self.assertEqual(stages, ['breakfast', 'build'])
+
+    def test_local_build_defaults_to_pwd_aosp_without_github_workspace(self):
+        result, preserved, signed, stages = self.run_fixture(workspace=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse(preserved)
         self.assertEqual(len(signed), 1)

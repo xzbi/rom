@@ -172,6 +172,92 @@ class SafetyTests(unittest.TestCase):
             self.assertIn('must be empty', result.stderr)
             self.assertEqual(marker.read_text(), 'existing source')
 
+    def test_build_rejects_linked_aosp_components_before_source_writes(self):
+        import os
+        scenarios = ('linked root', 'linked ancestor', 'relative linked ancestor',
+                     'linked root with trailing slash', 'linked ancestor with missing suffix')
+        for scenario in scenarios:
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                workspace = root / 'workspace'
+                workspace.mkdir()
+                outside = root / 'outside'
+                source = outside / 'aosp'
+                keys = source / 'vendor/lineage-priv/keys'
+                keys.mkdir(parents=True)
+                marker = keys / 'keep-fixture'
+                marker.write_text('disposable fixture')
+                before = sorted(str(p.relative_to(outside)) for p in outside.rglob('*'))
+                if scenario.startswith('linked root'):
+                    linked = workspace / 'aosp'
+                    linked.symlink_to(source, target_is_directory=True)
+                    aosp_dir = str(linked) + ('/' if scenario.endswith('slash') else '')
+                else:
+                    linked = workspace / 'linked'
+                    linked.symlink_to(outside, target_is_directory=True)
+                    suffix = 'missing/aosp' if scenario.endswith('missing suffix') else 'aosp'
+                    aosp_dir = str(linked / suffix)
+                    if scenario.startswith('relative'):
+                        aosp_dir = str(Path('linked') / suffix)
+                fakebin = root / 'bin'
+                fakebin.mkdir()
+                calls = root / 'tool-calls'
+                for name in ('repo', 'git', 'curl', 'df'):
+                    tool = fakebin / name
+                    tool.write_text('#!/bin/sh\n'
+                                    f'printf "%s\\n" "{name}" >> "$TOOL_CALLS"\n' +
+                                    ('printf "Filesystem 1024-blocks Used Available Capacity Mounted on\\n'
+                                     'fixture 999999999 0 999999999 0%% /\\n"\n'
+                                     if name == 'df' else 'exit 99\n'))
+                    tool.chmod(0o755)
+                reports = root / 'reports'
+                env = dict(os.environ, AOSP_DIR=aosp_dir, GITHUB_WORKSPACE=str(workspace),
+                           PREP_REPORT_DIR=str(reports), TOOL_CALLS=str(calls),
+                           PATH=str(fakebin) + ':' + os.environ['PATH'])
+                result = subprocess.run(['bash', str(SCRIPTS.parent / 'build.sh')],
+                                        cwd=workspace, env=env, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(calls.exists(), 'Linked source reached preparation tools')
+                self.assertIn('symlink', result.stderr)
+                self.assertFalse(reports.exists(), 'Reports were created before source validation')
+                self.assertEqual(sorted(str(p.relative_to(outside)) for p in outside.rglob('*')),
+                                 before, 'Linked source was modified')
+                self.assertEqual(marker.read_text(), 'disposable fixture')
+
+    def test_presynced_or_linked_source_is_not_allowed_beside_private_keys(self):
+        import os
+        for extra in ('out/marker', 'vendor/extra/marker', 'vendor/lineage-priv/marker',
+                      'linked vendor', 'linked keys', 'missing keys'):
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                source = root / 'aosp'
+                keys = source / 'vendor/lineage-priv/keys'
+                keys.mkdir(parents=True)
+                marker = keys / 'releasekey.pk8'
+                marker.write_text('private fixture')
+                if extra == 'linked vendor':
+                    (source / 'vendor').rename(root / 'outside vendor')
+                    (source / 'vendor').symlink_to(root / 'outside vendor', target_is_directory=True)
+                elif extra == 'linked keys':
+                    keys.rename(root / 'outside keys')
+                    keys.symlink_to(root / 'outside keys', target_is_directory=True)
+                elif extra == 'missing keys':
+                    marker.unlink()
+                    keys.rmdir()
+                else:
+                    path = source / extra
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text('keep')
+                env = dict(os.environ, AOSP_DIR=str(source), PREP_REPORT_DIR=str(root / 'reports'))
+                result = subprocess.run(['bash', str(SCRIPTS.parent / 'build.sh')],
+                                        cwd=root, env=env, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('before building' if extra == 'missing keys' else 'must be empty',
+                              result.stderr)
+                self.assertFalse((source / '.repo').exists())
+                if extra != 'missing keys':
+                    self.assertEqual(marker.read_text(), 'private fixture')
+
     def test_debloat_rejects_non_hosted_runner(self):
         import os
         env = dict(os.environ, GITHUB_ACTIONS='false', RUNNER_ENVIRONMENT='self-hosted')
@@ -219,7 +305,6 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('if: ${{ success() }}', workflow)
         self.assertIn('lineage-*-RMX2185-signed.zip.sha256', workflow)
         self.assertNotIn('softprops/', workflow)
-        self.assertNotIn('secrets.PAT', workflow)
         self.assertNotIn('contents: write', workflow)
         self.assertNotIn('actions/github-script', workflow)
         self.assertNotIn('gh release', workflow)
@@ -227,6 +312,24 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('./build.sh', workflow)
         self.assertNotIn('tailscale/', workflow)
         self.assertNotIn('while true', workflow)
+
+    def test_private_keys_checkout_uses_pat_inside_workspace_before_build(self):
+        workflow = (SCRIPTS.parent / '.github/workflows/build.yml').read_text()
+        self.assertIn('AOSP_DIR: ${{ github.workspace }}/aosp', workflow)
+        checkout = workflow.split('      - name: Check out private signing keys\n', 1)[1]
+        checkout = checkout.split('      - name:', 1)[0]
+        for setting in ('uses: actions/checkout@v7', 'repository: bimuafaq/keys',
+                        'path: ${{ env.AOSP_DIR }}/vendor/lineage-priv/keys',
+                        'token: ${{ secrets.PAT }}', 'persist-credentials: false',
+                        'fetch-depth: 1'):
+            self.assertIn(setting, checkout)
+        self.assertEqual(workflow.count('secrets.PAT'), 1)
+        self.assertLess(workflow.index('      - name: Check out private signing keys\n'),
+                        workflow.index('        run: ./build.sh'))
+        build = (SCRIPTS.parent / 'build.sh').read_text()
+        self.assertNotIn('$HOME', build)
+        self.assertNotIn('https://github.com/bimuafaq/keys.git', build)
+        self.assertIn('/aosp/', (SCRIPTS.parent / '.gitignore').read_text().splitlines())
 
     def test_unified_entrypoint_has_fixed_jobs_and_no_legacy_wrappers(self):
         self.assertFalse((SCRIPTS.parent / 'setup_rom.sh').exists())

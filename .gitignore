@@ -1,4 +1,5 @@
 reports/
+/aosp/
 __pycache__/
 *.pyc
 *.log

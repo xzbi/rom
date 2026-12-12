@@ -18,7 +18,7 @@ jobs:
         shell: bash
 
     env:
-      AOSP_DIR: ${{ github.workspace }}/../aosp
+      AOSP_DIR: ${{ github.workspace }}/aosp
       PREP_REPORT_DIR: ${{ github.workspace }}/reports
       REMOVE_REPO_METADATA: '1'
 
@@ -33,6 +33,15 @@ jobs:
 
       - name: Install dependencies
         run: ./scripts/install-deps.sh
+
+      - name: Check out private signing keys
+        uses: actions/checkout@v7
+        with:
+          repository: bimuafaq/keys
+          path: ${{ env.AOSP_DIR }}/vendor/lineage-priv/keys
+          token: ${{ secrets.PAT }}
+          persist-credentials: false
+          fetch-depth: 1
 
       - name: Prepare source, build target-files, clean intermediates, sign OTA
         env:
