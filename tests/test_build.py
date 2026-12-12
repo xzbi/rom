@@ -24,7 +24,7 @@ class BuildPipelineTests(unittest.TestCase):
         self.assertTrue((BOT / 'build.sh').is_file(), 'Missing unified root build.sh')
         with tempfile.TemporaryDirectory(prefix='rom build ') as directory:
             root = Path(directory)
-            bot = root / 'bot'
+            bot = root if workspace else root / 'bot'
             shutil.copytree(BOT / 'scripts', bot / 'scripts')
             shutil.copy(BOT / 'build.sh', bot / 'build.sh')
             source = root / 'aosp'
@@ -153,7 +153,7 @@ class BuildPipelineTests(unittest.TestCase):
                        '        (p / "patches").mkdir(parents=True)\n'
                        '        (p / "setup_device.xml").write_text("<manifest/>\\n")\n'
                        '        patch = p / "patches/patches_apply.sh"\n'
-                       '        patch.write_text(\'#!/usr/bin/env bash\\n[[ "$PWD" == "$AOSP_DIR" ]] || exit 98\\n'
+                       '        patch.write_text(\'#!/usr/bin/env bash\\n[[ "$PWD" == "$EXPECTED_SOURCE" ]] || exit 98\\n'
                        'test -f build/soong/cc/config/global.go || exit 99\\n'
                        'echo patch >> "$STAGES"\\nexit "$PATCH_STATUS"\\n\')\n'
                        '        patch.chmod(0o755)\n'
@@ -166,6 +166,7 @@ class BuildPipelineTests(unittest.TestCase):
                 path.chmod(0o755)
             stages = root / 'stages'
             env = dict(os.environ, HOME=str(root / 'unused home'), GITHUB_WORKSPACE=str(root),
+                       EXPECTED_SOURCE=str(source),
                        PREP_REPORT_DIR=str(root / 'reports'),
                        REMOVE_REPO_METADATA='1', PATH=str(fakebin) + ':' + os.environ['PATH'],
                        TEMPLATE=str(template), CLIENT=str(client), EVENTS=str(events), STAGES=str(stages),
@@ -184,8 +185,8 @@ class BuildPipelineTests(unittest.TestCase):
                 shutil.rmtree(source / 'out/soong/.intermediates')
                 shutil.rmtree(source / 'out/target/product/RMX2185/symbols')
             for action in (('signed',) if signed_only else ('sync', 'build', 'signed')):
-                result = subprocess.run(['bash', str(bot / 'build.sh'), action],
-                                        cwd=bot if workspace else root, env=env,
+                result = subprocess.run(['bash', '../build.sh' if workspace else str(bot / 'build.sh'), action],
+                                        cwd=source, env=env,
                                         capture_output=True, text=True)
                 if result.returncode:
                     break
@@ -198,6 +199,7 @@ class BuildPipelineTests(unittest.TestCase):
                     self.assertFalse(list(source.glob('out/target/product/RMX2185/*signed.zip')))
                     self.assertEqual(stages.read_text().splitlines(), ['patch', 'breakfast', 'build'])
             self.assertFalse((root / 'unused home').exists(), 'Source was created under HOME')
+            self.assertFalse((source / 'aosp').exists(), 'Nested source directory was created')
             if not any((build_status, sync_status, breakfast_status, download_status, patch_status,
                         sign_status, ota_status)) and valid_zip and valid_ota:
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -244,7 +246,7 @@ class BuildPipelineTests(unittest.TestCase):
         self.assertEqual(len(signed), 1)
         self.assertEqual(stages, ['patch', 'breakfast', 'build', 'sign', 'ota'])
 
-    def test_local_build_defaults_to_pwd_aosp_without_github_workspace(self):
+    def test_local_stages_use_current_directory_without_github_workspace(self):
         result, preserved, signed, stages = self.run_fixture(workspace=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse(preserved)

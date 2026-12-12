@@ -31,3 +31,4 @@ sudo dpkg -i "$tmp/libtinfo5.deb" "$tmp/libncurses5.deb"
 curl -fsSL --retry 3 https://storage.googleapis.com/git-repo-downloads/repo -o "$tmp/repo"
 sudo install -m 0755 "$tmp/repo" /usr/local/bin/repo
 sudo apt-get clean
+mkdir -p aosp

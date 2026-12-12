@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
-# RMX2185: ./build.sh sync|build|signed
+# Run from AOSP: ../build.sh sync|build|signed
 set -euo pipefail
 BOT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-export AOSP_DIR="${AOSP_DIR:-${GITHUB_WORKSPACE:-$PWD}/aosp}"
 
 do_sync() {
     REPORTS="${PREP_REPORT_DIR:-$BOT_ROOT/reports}"
-    mkdir -p "$AOSP_DIR" "$REPORTS"
+    mkdir -p "$REPORTS"
     REPORTS="$(cd "$REPORTS" && pwd -P)"
-    cd "$AOSP_DIR"
     export GIT_TERMINAL_PROMPT=0
     export GIT_AUTHOR_NAME='ROM bot' GIT_AUTHOR_EMAIL='rom-bot@users.noreply.github.com'
     export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
@@ -34,17 +32,15 @@ do_sync() {
 }
 
 do_build() {
-    cd "$AOSP_DIR"
     OUT="$PWD/out/target/product/RMX2185"
     local status=0
-    # Android envsetup reads unset variables; keep nounset out of this child shell.
-    bash -c '
-        set -eo pipefail
-        cd -- "$1"
-        source build/envsetup.sh
-        breakfast RMX2185 user
-        m target-files-package otatools -j4
-    ' -- "$PWD" 2>&1 | tee "build-target-files-$(date +%Y%m%d-%H%M%S).log" || status=$?
+    # Android envsetup reads unset variables.
+    set +u
+    # shellcheck disable=SC1091
+    source build/envsetup.sh
+    breakfast RMX2185 user
+    m target-files-package otatools -j4 2>&1 | tee "build-target-files-$(date +%Y%m%d-%H%M%S).log" || status=$?
+    set -u
     echo "Build stage exit status: $status" >&2
     (( status == 0 )) || return "$status"
 
@@ -72,7 +68,6 @@ PY
 }
 
 do_signed() {
-    cd "$AOSP_DIR"
     export OUT="$PWD/out/target/product/RMX2185"
     HOST="$PWD/out/host/linux-x86"
     KEYS="$PWD/vendor/lineage-priv/keys"

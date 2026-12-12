@@ -34,15 +34,15 @@ scripts/
 tests/                  # Tes offline persiapan, build, dan upload
 ```
 
-Jalankan dari repo bot; source berada di `${GITHUB_WORKSPACE}/aosp` pada Actions atau `$PWD/aosp` secara lokal, bukan di home. `AOSP_DIR` tetap bisa dioverride. Workflow memanggil tiga step berurutan dalam satu job:
+`scripts/install-deps.sh` membuat folder `aosp` di root repo dengan `mkdir -p aosp`. Ketiga tahap memakai direktori kerja saat ini sebagai root source; `build.sh` tidak membuat atau pindah ke folder AOSP. Di workflow, step `sync`, `build`, dan `signed` memakai `working-directory: aosp` dan memanggil `../build.sh <arg>`. Step persiapan tetap di root repo. Tiga tahap berjalan berurutan dalam satu job:
 
-- `./build.sh sync`: sync, patch, clone tambahan, reclient, pruning, dan cleanup metadata.
-- `./build.sh build`: breakfast, build target-files/otatools, validasi, lalu cleanup intermediates.
-- `./build.sh signed`: signing dan pembuatan OTA/checksum, tanpa sync atau kompilasi ulang.
+- `../build.sh sync`: sync, patch, clone tambahan, reclient, pruning, dan cleanup metadata.
+- `../build.sh build`: breakfast, build target-files/otatools, validasi, lalu cleanup intermediates.
+- `../build.sh signed`: signing dan pembuatan OTA/checksum, tanpa sync atau kompilasi ulang.
 
 Signing sudah menyatu di `build.sh`; tidak ada script signer yang disalin ke AOSP. Tiap step berhenti saat command gagal; step berikutnya tidak dijalankan oleh workflow.
 
-Tahap build mencetak exit status dan meneruskan kegagalan compiler/pipeline atau `tee` sebagai status nonzero, sebelum validasi/cleanup. Jika step build gagal, step **Show build error log** menjalankan `cat "$AOSP_DIR/out/error.log"`; bila log belum dibuat, pesan fallback ditampilkan. Job tetap gagal dan signing/upload tidak berjalan.
+`do_build` menjalankan `source build/envsetup.sh`, `breakfast RMX2185 user`, dan `m target-files-package otatools -j4` langsung berurutan, tanpa `bash -c` atau step tambahan. Nounset dinonaktifkan selama perintah Android, lalu dipulihkan. Tahap build mencetak exit status kompilasi dan meneruskan kegagalan compiler/pipeline atau `tee` sebagai status nonzero, sebelum validasi/cleanup. Jika step build gagal, step **Show build error log** menjalankan `cat "$AOSP_DIR/out/error.log"`; bila log belum dibuat, pesan fallback ditampilkan. Job tetap gagal dan signing/upload tidak berjalan.
 
 ## Secret dan upload Telegram
 
@@ -75,9 +75,10 @@ Pada Ubuntu 24.04 amd64 dengan disk cukup:
 ```bash
 ./scripts/install-deps.sh
 git clone git@github.com:bimuafaq/keys.git aosp/vendor/lineage-priv/keys
-./build.sh sync
-./build.sh build
-./build.sh signed
+cd aosp
+../build.sh sync
+../build.sh build
+../build.sh signed
 ```
 
 Sebaiknya inject `BB_API_KEY` lewat environment/secret manager, jangan tulis nilai asli di shell history.
@@ -90,7 +91,7 @@ Local manifests di-`git clone` langsung dari branch `main` ke `.repo/local_manif
 
 Pruning khusus layout Android 11/RMX2185 hanya menangani payload tersisa: macOS dalam repo campuran (metadata build/license tetap dijaga), lima Clang lama, Rust 1.34.2, fixture Dexter, dan JAR Gradle berlebih. RBE, JDK tree 8/9/11 Linux, Clang wajib, CTS, ABI dumps, dan source inti dijaga. Layout tidak cocok → abort.
 
-Build/validasi target-files gagal → tidak menghapus intermediates atau memulai signing. Jika signing gagal setelah cleanup, pindahkan output signing parsial lalu ulang `./build.sh signed` dari repo bot dengan `AOSP_DIR` yang sama. Tidak perlu mengulang `sync`, `build`, atau `mka otatools`.
+Build/validasi target-files gagal → tidak menghapus intermediates atau memulai signing. Jika signing gagal setelah cleanup, pindahkan output signing parsial lalu ulang `../build.sh signed` dari folder AOSP yang sama. Tidak perlu mengulang `sync`, `build`, atau `mka otatools`.
 
 ## Batas keamanan dan reproducibility
 

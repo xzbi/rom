@@ -162,6 +162,43 @@ class SafetyTests(unittest.TestCase):
         self.assertFalse((SCRIPTS / 'apply-patches.py').exists())
         self.assertIn(' wget ', (SCRIPTS / 'install-deps.sh').read_text())
 
+    def test_build_leaves_source_directory_to_the_caller(self):
+        build = (SCRIPTS.parent / 'build.sh').read_text()
+        self.assertNotIn('$AOSP_DIR', build)
+        self.assertNotIn('export AOSP_DIR=', build)
+
+    def test_dependencies_create_aosp_without_replacing_existing_files(self):
+        import os
+        import sys
+
+        with tempfile.TemporaryDirectory(prefix='rom deps ') as directory:
+            root = Path(directory)
+            fakebin = root / 'bin'
+            fakebin.mkdir()
+            commands = {
+                'uname': '#!/usr/bin/env bash\necho x86_64\n',
+                'sudo': '#!/usr/bin/env bash\nexit 0\n',
+                'sha256sum': '#!/usr/bin/env bash\ncat >/dev/null\n',
+                'curl': f'#!{sys.executable}\nimport pathlib, sys\n'
+                        'pathlib.Path(sys.argv[sys.argv.index("-o") + 1]).write_text("fixture")\n',
+            }
+            for name, content in commands.items():
+                path = fakebin / name
+                path.write_text(content)
+                path.chmod(0o755)
+            env = dict(os.environ, PATH=str(fakebin) + ':' + os.environ['PATH'], TMPDIR=str(root))
+            for existing in (False, True):
+                with self.subTest(existing=existing):
+                    result = subprocess.run(['bash', str(SCRIPTS / 'install-deps.sh')],
+                                            cwd=root, env=env, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertTrue((root / 'aosp').is_dir())
+                    marker = root / 'aosp/keep'
+                    if existing:
+                        self.assertEqual(marker.read_text(), 'preserve')
+                    else:
+                        marker.write_text('preserve')
+
     def test_debloat_rejects_non_hosted_runner(self):
         import os
         env = dict(os.environ, GITHUB_ACTIONS='false', RUNNER_ENVIRONMENT='self-hosted')
@@ -229,7 +266,7 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn(setting, checkout)
         self.assertEqual(workflow.count('secrets.PAT'), 1)
         self.assertLess(workflow.index('      - name: Check out private signing keys\n'),
-                        workflow.index('        run: ./build.sh'))
+                        workflow.index('        run: ../build.sh'))
         build = (SCRIPTS.parent / 'build.sh').read_text()
         self.assertNotIn('$HOME', build)
         self.assertNotIn('https://github.com/bimuafaq/keys.git', build)
@@ -241,8 +278,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse((SCRIPTS / 'resign-ota.sh').exists())
         build = (SCRIPTS.parent / 'build.sh').read_text()
         workflow = (SCRIPTS.parent / '.github/workflows/build.yml').read_text()
-        actions = [line.strip().removeprefix('run: ./build.sh ')
-                   for line in workflow.splitlines() if 'run: ./build.sh' in line]
+        actions = [line.strip().removeprefix('run: ../build.sh ')
+                   for line in workflow.splitlines() if 'run: ../build.sh' in line]
         self.assertEqual(actions, ['sync', 'build', 'signed'])
         build_step = workflow.split('      - name: Build target-files and otatools\n', 1)[1]
         self.assertIn('BB_API_KEY: ${{ secrets.BB_API_KEY }}',
@@ -258,12 +295,31 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('JOBS', build)
         self.assertNotIn('LUNCH_TARGET', build)
 
+    def test_rom_stages_run_from_aosp(self):
+        workflow = (SCRIPTS.parent / '.github/workflows/build.yml').read_text()
+        for name, action in (('Sync source', 'sync'), ('Build target-files and otatools', 'build'),
+                             ('Sign target-files and generate OTA', 'signed')):
+            with self.subTest(action=action):
+                step = workflow.split(f'      - name: {name}\n', 1)[1].split('      - name:', 1)[0]
+                self.assertIn('        working-directory: aosp\n', step)
+                self.assertIn(f'        run: ../build.sh {action}\n', step)
+
     def test_case_dispatches_to_named_stage_functions(self):
         build = (SCRIPTS.parent / 'build.sh').read_text()
         definitions, dispatch = build.split('case "${1:-}" in', 1)
         for action in ('sync', 'build', 'signed'):
             self.assertIn(f'\ndo_{action}() {{\n', definitions)
             self.assertRegex(dispatch, rf'\b{action}\)\s+do_{action}\s+;;')
+
+    def test_build_sources_envsetup_directly_without_child_bash(self):
+        build = (SCRIPTS.parent / 'build.sh').read_text()
+        stage = build.split('do_build() {\n', 1)[1].split('\n}\n', 1)[0]
+        self.assertNotIn('bash -c', stage)
+        self.assertIn('\n    source build/envsetup.sh\n', stage)
+        self.assertIn('\n    breakfast RMX2185 user\n', stage)
+        self.assertIn('\n    m target-files-package otatools -j4', stage)
+        self.assertLess(stage.index('source build/envsetup.sh'), stage.index('breakfast RMX2185 user'))
+        self.assertLess(stage.index('breakfast RMX2185 user'), stage.index('m target-files-package'))
 
     def test_build_failure_prints_soong_error_log(self):
         import os

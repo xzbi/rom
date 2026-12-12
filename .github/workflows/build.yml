@@ -44,15 +44,17 @@ jobs:
           fetch-depth: 1
 
       - name: Sync source
+        working-directory: aosp
         env:
           BB_API_KEY: ${{ secrets.BB_API_KEY }}
-        run: ./build.sh sync
+        run: ../build.sh sync
 
       - name: Build target-files and otatools
         id: build_rom
+        working-directory: aosp
         env:
           BB_API_KEY: ${{ secrets.BB_API_KEY }}
-        run: ./build.sh build
+        run: ../build.sh build
 
       - name: Show build error log
         if: ${{ failure() && steps.build_rom.outcome == 'failure' }}
@@ -64,7 +66,8 @@ jobs:
           fi
 
       - name: Sign target-files and generate OTA
-        run: ./build.sh signed
+        working-directory: aosp
+        run: ../build.sh signed
 
       - name: Validate OTA files
         working-directory: ${{ env.AOSP_DIR }}/out/target/product/RMX2185
