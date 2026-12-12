@@ -143,120 +143,24 @@ class PruningTests(unittest.TestCase):
 
 
 class SafetyTests(unittest.TestCase):
-    def test_build_pins_manifest_with_build_only_and_darwin_exclusions(self):
+    def test_setup_uses_direct_commands_without_preflight_or_helpers(self):
         setup = (SCRIPTS.parent / 'build.sh').read_text()
         self.assertIn(
-            'clone https://github.com/bimuafaq/local_manifests.git '
-            '29ce28719d7c7bc2dd29008e4de49d28772a9341 rom', setup)
-        self.assertLess(setup.index('cp rom/lineageos-18.1/*.xml'),
+            'git clone --depth=1 -b main https://github.com/bimuafaq/local_manifests.git '
+            '.repo/local_manifests', setup)
+        self.assertLess(setup.index('cp .repo/local_manifests/lineageos-18.1/*.xml'),
                         setup.index('repo sync -c'))
-
-    def test_build_rejects_nonempty_checkout(self):
-        import os
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            aosp = root / 'aosp'
-            aosp.mkdir()
-            marker = aosp / 'keep-me'
-            marker.write_text('existing source')
-            fakebin = root / 'bin'
-            fakebin.mkdir()
-            repo = fakebin / 'repo'
-            repo.write_text('#!/bin/sh\nexit 99\n')
-            repo.chmod(0o755)
-            env = dict(os.environ, AOSP_DIR=str(aosp), PREP_REPORT_DIR=str(root / 'reports'),
-                       PATH=str(fakebin) + ':' + os.environ['PATH'])
-            result = subprocess.run(['bash', str(SCRIPTS.parent / 'build.sh')],
-                                    env=env, capture_output=True, text=True)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn('must be empty', result.stderr)
-            self.assertEqual(marker.read_text(), 'existing source')
-
-    def test_build_rejects_linked_aosp_components_before_source_writes(self):
-        import os
-        scenarios = ('linked root', 'linked ancestor', 'relative linked ancestor',
-                     'linked root with trailing slash', 'linked ancestor with missing suffix')
-        for scenario in scenarios:
-            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
-                workspace = root / 'workspace'
-                workspace.mkdir()
-                outside = root / 'outside'
-                source = outside / 'aosp'
-                keys = source / 'vendor/lineage-priv/keys'
-                keys.mkdir(parents=True)
-                marker = keys / 'keep-fixture'
-                marker.write_text('disposable fixture')
-                before = sorted(str(p.relative_to(outside)) for p in outside.rglob('*'))
-                if scenario.startswith('linked root'):
-                    linked = workspace / 'aosp'
-                    linked.symlink_to(source, target_is_directory=True)
-                    aosp_dir = str(linked) + ('/' if scenario.endswith('slash') else '')
-                else:
-                    linked = workspace / 'linked'
-                    linked.symlink_to(outside, target_is_directory=True)
-                    suffix = 'missing/aosp' if scenario.endswith('missing suffix') else 'aosp'
-                    aosp_dir = str(linked / suffix)
-                    if scenario.startswith('relative'):
-                        aosp_dir = str(Path('linked') / suffix)
-                fakebin = root / 'bin'
-                fakebin.mkdir()
-                calls = root / 'tool-calls'
-                for name in ('repo', 'git', 'curl', 'df'):
-                    tool = fakebin / name
-                    tool.write_text('#!/bin/sh\n'
-                                    f'printf "%s\\n" "{name}" >> "$TOOL_CALLS"\n' +
-                                    ('printf "Filesystem 1024-blocks Used Available Capacity Mounted on\\n'
-                                     'fixture 999999999 0 999999999 0%% /\\n"\n'
-                                     if name == 'df' else 'exit 99\n'))
-                    tool.chmod(0o755)
-                reports = root / 'reports'
-                env = dict(os.environ, AOSP_DIR=aosp_dir, GITHUB_WORKSPACE=str(workspace),
-                           PREP_REPORT_DIR=str(reports), TOOL_CALLS=str(calls),
-                           PATH=str(fakebin) + ':' + os.environ['PATH'])
-                result = subprocess.run(['bash', str(SCRIPTS.parent / 'build.sh')],
-                                        cwd=workspace, env=env, capture_output=True, text=True)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertFalse(calls.exists(), 'Linked source reached preparation tools')
-                self.assertIn('symlink', result.stderr)
-                self.assertFalse(reports.exists(), 'Reports were created before source validation')
-                self.assertEqual(sorted(str(p.relative_to(outside)) for p in outside.rglob('*')),
-                                 before, 'Linked source was modified')
-                self.assertEqual(marker.read_text(), 'disposable fixture')
-
-    def test_presynced_or_linked_source_is_not_allowed_beside_private_keys(self):
-        import os
-        for extra in ('out/marker', 'vendor/extra/marker', 'vendor/lineage-priv/marker',
-                      'linked vendor', 'linked keys', 'missing keys'):
-            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
-                source = root / 'aosp'
-                keys = source / 'vendor/lineage-priv/keys'
-                keys.mkdir(parents=True)
-                marker = keys / 'releasekey.pk8'
-                marker.write_text('private fixture')
-                if extra == 'linked vendor':
-                    (source / 'vendor').rename(root / 'outside vendor')
-                    (source / 'vendor').symlink_to(root / 'outside vendor', target_is_directory=True)
-                elif extra == 'linked keys':
-                    keys.rename(root / 'outside keys')
-                    keys.symlink_to(root / 'outside keys', target_is_directory=True)
-                elif extra == 'missing keys':
-                    marker.unlink()
-                    keys.rmdir()
-                else:
-                    path = source / extra
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_text('keep')
-                env = dict(os.environ, AOSP_DIR=str(source), PREP_REPORT_DIR=str(root / 'reports'))
-                result = subprocess.run(['bash', str(SCRIPTS.parent / 'build.sh')],
-                                        cwd=root, env=env, capture_output=True, text=True)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn('before building' if extra == 'missing keys' else 'must be empty',
-                              result.stderr)
-                self.assertFalse((source / '.repo').exists())
-                if extra != 'missing keys':
-                    self.assertEqual(marker.read_text(), 'private fixture')
+        self.assertIn('.repo/local_manifests/lineageos-18.1/patches/patches_apply.sh',
+                      [line.strip() for line in setup.splitlines()])
+        self.assertIn('rm -rf prebuilts/remoteexecution-client/{latest,live}', setup)
+        self.assertIn('wget -qO- https://github.com/bimuafaq/android_vendor_extra/releases/'
+                      'download/reclient/reclient.tar.gz | tar -xz -C prebuilts/remoteexecution-client/',
+                      setup)
+        for removed in ('clone() {', 'apply-patches.py', 'aosp_path', 'free_kib',
+                        'must be empty', 'Check out signing keys', 'tarfile', 'mktemp'):
+            self.assertNotIn(removed, setup)
+        self.assertFalse((SCRIPTS / 'apply-patches.py').exists())
+        self.assertIn(' wget ', (SCRIPTS / 'install-deps.sh').read_text())
 
     def test_debloat_rejects_non_hosted_runner(self):
         import os
@@ -334,10 +238,18 @@ class WorkflowTests(unittest.TestCase):
     def test_unified_entrypoint_has_fixed_jobs_and_no_legacy_wrappers(self):
         self.assertFalse((SCRIPTS.parent / 'setup_rom.sh').exists())
         self.assertFalse((SCRIPTS / 'build.sh').exists())
+        self.assertFalse((SCRIPTS / 'resign-ota.sh').exists())
         build = (SCRIPTS.parent / 'build.sh').read_text()
         workflow = (SCRIPTS.parent / '.github/workflows/build.yml').read_text()
-        self.assertEqual(workflow.count('run: ./build.sh'), 1)
-        self.assertNotIn('      - name: Prepare source\n', workflow)
+        actions = [line.strip().removeprefix('run: ./build.sh ')
+                   for line in workflow.splitlines() if 'run: ./build.sh' in line]
+        self.assertEqual(actions, ['sync', 'build', 'signed'])
+        build_step = workflow.split('      - name: Build target-files and otatools\n', 1)[1]
+        self.assertIn('BB_API_KEY: ${{ secrets.BB_API_KEY }}',
+                      build_step.split('      - name:', 1)[0])
+        self.assertIn('case "${1:-}" in', build)
+        self.assertIn('sign_target_files_apks -o -d "$KEYS"', build)
+        self.assertIn('ota_from_target_files --path "$HOST"', build)
         self.assertNotIn('JOBS:', workflow)
         self.assertIn('repo sync -c -j4 ', build)
         self.assertIn('breakfast RMX2185 user', build)

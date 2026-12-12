@@ -6,12 +6,12 @@ Repo khusus build, signing OTA, dan upload hasil ke Telegram. Tidak menyediakan 
 
 ```text
 Free disk → install dependencies → checkout private signing keys
-→ sync source + patch + WebView/vendor/keys/RBE
+→ sync: source + patch + WebView/vendor/RBE
 → prune source + simpan resolved manifest + hapus .repo (CI)
-→ build target-files-package + otatools
+→ build: target-files-package + otatools
 → validasi target-files ZIP
 → hapus symbols/ dan out/soong/.intermediates
-→ sign target-files + generate OTA
+→ signed: sign target-files + generate OTA
 → cek CRC, metadata, dan SHA-256
 → validasi checksum → upload signed OTA + checksum ke Telegram
 ```
@@ -25,18 +25,22 @@ Build memakai Ubuntu 24.04, `breakfast RMX2185 user`, dan `-j4` langsung pada co
 ```text
 .github/workflows/
   build.yml             # Orkestrasi build dan upload Telegram
-build.sh                # Entry point sync → prune → build → validasi → cleanup → signing
+build.sh                # case sync | build | signed
 scripts/
   install-deps.sh       # Dependency Ubuntu 24.04 amd64
   debloat-runner.sh     # Cleanup khusus disposable GitHub-hosted runner
-  apply-patches.py      # Patch sesuai daftar upstream
   prune-source.py       # Pruning dengan validasi layout/toolchain
-  resign-ota.sh         # Signing mandiri, tanpa kompilasi ulang
 
 tests/                  # Tes offline persiapan, build, dan upload
 ```
 
-Jalankan `./build.sh` dari repo bot; source berada di `${GITHUB_WORKSPACE}/aosp` pada Actions atau `$PWD/aosp` secara lokal, bukan di home. `AOSP_DIR` tetap bisa dioverride. Script berpindah ke source dan menjalankan persiapan sampai signing dalam satu alur. Hanya `resign-ota.sh` yang disalin ke root AOSP untuk retry signing tanpa kompilasi ulang.
+Jalankan dari repo bot; source berada di `${GITHUB_WORKSPACE}/aosp` pada Actions atau `$PWD/aosp` secara lokal, bukan di home. `AOSP_DIR` tetap bisa dioverride. Workflow memanggil tiga step berurutan dalam satu job:
+
+- `./build.sh sync`: sync, patch, clone tambahan, reclient, pruning, dan cleanup metadata.
+- `./build.sh build`: breakfast, build target-files/otatools, validasi, lalu cleanup intermediates.
+- `./build.sh signed`: signing dan pembuatan OTA/checksum, tanpa sync atau kompilasi ulang.
+
+Signing sudah menyatu di `build.sh`; tidak ada script signer yang disalin ke AOSP. Tiap step berhenti saat command gagal; step berikutnya tidak dijalankan oleh workflow.
 
 ## Secret dan upload Telegram
 
@@ -47,7 +51,7 @@ Secrets:
 - **`TELEGRAM_UPLOAD_CONF`**: base64 dari ZIP berisi `telegram-upload.json` dan `telegram-upload.session` yang sudah login, keduanya langsung di root ZIP (bukan folder `.config/`). Gunakan konfigurasi session default, bukan path absolut ke mesin lama.
 - **`TELEGRAM_CHAT_ID`**: tujuan upload yang dapat diakses akun session tersebut.
 
-RBE dan pemasangan reclient tetap dipertahankan, tanpa preflight keberadaan client, inventaris/hash RBE, checksum reclient, atau pemeriksaan layout `live/latest`. Ekstraksi arsip tetap memakai filter path aman bawaan Python. Key hard-coded upstream diganti dengan pembacaan environment, bukan disalin ke source. Jangan upload log Soong/environment karena bisa memuat RBE headers; rotate key yang pernah terpublikasi.
+RBE tetap dipertahankan. Reclient dipasang langsung lewat `wget -qO- ... | tar -xz`, setelah menghapus `latest` dan `live`, tanpa checksum atau pemeriksaan arsip tambahan. Key hard-coded upstream diganti dengan pembacaan environment, bukan disalin ke source. Jangan upload log Soong/environment karena bisa memuat RBE headers; rotate key yang pernah terpublikasi.
 
 Upload memakai **[`telegram-upload==0.7.1`](https://pypi.org/project/telegram-upload/)** dengan session akun Telegram, bukan token bot. Khusus uploader, **[`actions/setup-python@v7`](https://github.com/actions/setup-python)** memasang **Python 3.10**, lalu executable dari output `python-path` dipakai untuk membuat venv. Python 3.12 sistem tetap dipakai tahap persiapan/build; PATH global tidak diubah. Telethon, hachoir, cryptg, dan click sudah menjadi dependency `telegram-upload`.
 
@@ -69,26 +73,28 @@ Pada Ubuntu 24.04 amd64 dengan disk cukup:
 ```bash
 ./scripts/install-deps.sh
 git clone git@github.com:bimuafaq/keys.git aosp/vendor/lineage-priv/keys
-./build.sh
+./build.sh sync
+./build.sh build
+./build.sh signed
 ```
 
 Sebaiknya inject `BB_API_KEY` lewat environment/secret manager, jangan tulis nilai asli di shell history.
 
-`build.sh` hanya menerima directory source **kosong selain checkout `vendor/lineage-priv/keys`**, dan membutuhkan setidaknya **85 GiB kosong sebelum sync**. Actions checkout langsung ke `${{ env.AOSP_DIR }}/vendor/lineage-priv/keys`; script tidak clone atau menimpa keys lagi. Directory `aosp/` diabaikan Git repo bot agar source dan private keys tidak ikut ter-commit. Runner standar tidak dijamin cukup; pilih runner/disk lebih besar jika pemeriksaan ini gagal. Cleanup tidak bisa menambah kapasitas fisik.
+Gunakan source baru pada runner/disk yang cukup. Script tidak lagi melakukan preflight source kosong, symlink, kapasitas disk, atau keberadaan keys. Actions checkout langsung ke `${{ env.AOSP_DIR }}/vendor/lineage-priv/keys`; script tidak clone atau menimpa keys lagi. Directory `aosp/` diabaikan Git repo bot agar source dan private keys tidak ikut ter-commit.
 
 `.repo` dipertahankan secara default untuk build lokal. CI memakai `REMOVE_REPO_METADATA=1` setelah menyimpan resolved manifest ke `reports/`. `scripts/debloat-runner.sh` menolak berjalan di luar disposable GitHub-hosted runner; gunakan `--dry-run` untuk melihat rencananya. Script mempertahankan internals runner, Node, Python sistem, Docker, JDK 11/17; tidak memakai blanket `apt autoremove`.
 
-Local manifests dipin ke `29ce28719d7c7bc2dd29008e4de49d28772a9341`: project infra `lineage/`, `developers/build`, emulator, dan delapan prebuilt Darwin sudah dikecualikan sebelum sync, bukan dihapus ulang oleh pruning.
+Local manifests di-`git clone` langsung dari branch `main` ke `.repo/local_manifests`. Semua entry selain `lineageos-18.1` dibuang, lalu XML dari folder itu disalin ke root local manifests sebelum sync. Patch dijalankan langsung dari workdir AOSP dengan `.repo/local_manifests/lineageos-18.1/patches/patches_apply.sh`, tanpa helper bot. Script upstream dibiarkan apa adanya: sebagian kegagalan patch hanya dicetak dan bisa tidak menghasilkan exit nonzero.
 
 Pruning khusus layout Android 11/RMX2185 hanya menangani payload tersisa: macOS dalam repo campuran (metadata build/license tetap dijaga), lima Clang lama, Rust 1.34.2, fixture Dexter, dan JAR Gradle berlebih. RBE, JDK tree 8/9/11 Linux, Clang wajib, CTS, ABI dumps, dan source inti dijaga. Layout tidak cocok → abort.
 
-Build/validasi target-files gagal → tidak menghapus intermediates atau memulai signing. Jika signing gagal setelah cleanup, pindahkan output signing parsial lalu ulang `./resign-ota.sh` dari root AOSP. **Jangan ulang `./build.sh` atau `mka otatools`**: entry point membutuhkan source kosong, tools sudah dibuild, dan intermediates sudah dihapus.
+Build/validasi target-files gagal → tidak menghapus intermediates atau memulai signing. Jika signing gagal setelah cleanup, pindahkan output signing parsial lalu ulang `./build.sh signed` dari repo bot dengan `AOSP_DIR` yang sama. Tidak perlu mengulang `sync`, `build`, atau `mka otatools`.
 
 ## Batas keamanan dan reproducibility
 
 - Signing keys diambil dari repo private `bimuafaq/keys` memakai `PAT`. Jangan commit/upload private keys ke repo bot atau Telegram. Keys yang pernah dipublikasikan tetap harus diganti; membuat repo private tidak memulihkan kerahasiaan keys lama.
 - CRC, keberadaan metadata, dan SHA-256 bukan verifikasi signature atau jaminan ROM aman diboot/flash. Tidak ada tes perangkat otomatis.
-- Local manifests dan vendor extra dipin ke commit; WebView `master`, default branch keys, dan beberapa branch project masih bergerak. Reclient tidak dicek SHA-256; dua `.deb` legacy tetap dicek. Build belum hermetic/reproducible.
+- Clone memakai branch bergerak: local manifests `main`, vendor extra/WebView `master`, serta default branch keys. Reclient di-stream langsung ke tar tanpa verifikasi SHA-256 atau filter Python; dua `.deb` legacy tetap dicek. Build belum hermetic/reproducible.
 - Actions memakai version tags, bukan commit SHA. Pin SHA jika membutuhkan kontrol supply-chain lebih ketat.
 
 ## Cek lokal tanpa build

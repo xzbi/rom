@@ -43,10 +43,18 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
-      - name: Prepare source, build target-files, clean intermediates, sign OTA
+      - name: Sync source
         env:
           BB_API_KEY: ${{ secrets.BB_API_KEY }}
-        run: ./build.sh
+        run: ./build.sh sync
+
+      - name: Build target-files and otatools
+        env:
+          BB_API_KEY: ${{ secrets.BB_API_KEY }}
+        run: ./build.sh build
+
+      - name: Sign target-files and generate OTA
+        run: ./build.sh signed
 
       - name: Validate OTA files
         working-directory: ${{ env.AOSP_DIR }}/out/target/product/RMX2185

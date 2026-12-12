@@ -12,7 +12,7 @@ sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommen
     protobuf-compiler python3 python-is-python3 python3-protobuf \
     lib32readline-dev lib32z1-dev libdw-dev libelf-dev libgnutls28-dev \
     libsdl1.2-dev libssl-dev libxml2 libxml2-utils lz4 lzop pngcrush \
-    rsync schedtool squashfs-tools unzip xsltproc xxd zip zlib1g-dev
+    rsync schedtool squashfs-tools unzip wget xsltproc xxd zip zlib1g-dev
 
 # Android 11 prebuilts need libtinfo.so.5 / libncurses.so.5 on Noble.
 tmp=$(mktemp -d)
