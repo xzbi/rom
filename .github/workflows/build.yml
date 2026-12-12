@@ -23,6 +23,7 @@ jobs:
       AOSP_DIR: ${{ github.workspace }}/../aosp
       PREP_REPORT_DIR: ${{ github.workspace }}/reports
       REMOVE_REPO_METADATA: '1'
+      TAG: lineage-18.1-RMX2185-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,9 +42,29 @@ jobs:
         run: |
           cd "$AOSP_DIR"
           ./build.sh
-      - name: Publish GitHub Release
-        uses: actions/github-script@v9
+      - name: Validate release files
+        run: |
+          cd "$AOSP_DIR/out/target/product/RMX2185"
+          shopt -s nullglob
+          files=(lineage-*-RMX2185-signed.zip)
+          (( ${#files[@]} == 1 ))
+          test -s "${files[0]}"
+          test -s "${files[0]}.sha256"
+          sha256sum -c "${files[0]}.sha256"
+      - name: Upload to GitHub Release
+        if: ${{ success() }}
+        uses: softprops/action-gh-release@v3
         with:
-          github-token: ${{ github.token }}
-          script: |
-            await require('./scripts/release.js')({github, context, core});
+          files: |
+            ${{ env.AOSP_DIR }}/out/target/product/RMX2185/lineage-*-RMX2185-signed.zip
+            ${{ env.AOSP_DIR }}/out/target/product/RMX2185/lineage-*-RMX2185-signed.zip.sha256
+          fail_on_unmatched_files: true
+          overwrite_files: false
+          tag_name: ${{ env.TAG }}
+          name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          repository: ${{ github.repository }}
+          token: ${{ secrets.PAT }}
+          draft: false
+          prerelease: false
+          body: 'Experimental Android 11 build. Default signing keys are public, not private production keys. Boot/flash testing is not performed by this workflow.'

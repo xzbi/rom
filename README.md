@@ -13,7 +13,7 @@ Free disk → install dependencies
 → hapus symbols/ dan out/soong/.intermediates
 → sign target-files + generate OTA
 → cek CRC, metadata, dan SHA-256
-→ upload OTA + checksum ke draft release → verifikasi assets → publish
+→ validasi checksum → upload OTA + checksum lewat action release
 ```
 
 Hanya satu workflow: **Build ROM and release** (`build.yml`), dijalankan manual lewat **Actions → Build ROM and release → Run workflow**. Push/PR tidak memicu build atau pemeriksaan otomatis; lint dan tes dijalankan lokal.
@@ -33,7 +33,7 @@ scripts/
   prune-source.py       # Pruning dengan validasi layout/toolchain
   build.sh              # Build → validasi → cleanup → signing
   resign-ota.sh         # Signing mandiri, tanpa kompilasi ulang
-  release.js            # Validasi checksum → upload streaming → publish
+
 tests/                  # Tes offline persiapan, build, dan release
 ```
 
@@ -41,14 +41,19 @@ tests/                  # Tes offline persiapan, build, dan release
 
 ## Secret dan release
 
-Satu secret build: **`BB_API_KEY`**, untuk RBE BuildBuddy melalui `vendorsetup.sh`. RBE tetap dipertahankan. Key hard-coded upstream diganti dengan pembacaan environment, bukan disalin ke source. Jangan upload log Soong/environment karena bisa memuat RBE headers; rotate key yang pernah terpublikasi.
+Secrets:
 
-Release memakai action resmi **[`actions/github-script@v9`](https://github.com/actions/github-script)** dan GitHub REST API, tanpa `gh` CLI atau PAT. `actions/create-release` dan `actions/upload-release-asset` lama tidak dipakai karena sudah tidak dipelihara.
+- **`BB_API_KEY`**: RBE BuildBuddy melalui `vendorsetup.sh`.
+- **`PAT`**: token untuk upload GitHub Release; beri akses repository ini dengan permission **Contents: read and write**.
 
-- Token: `GITHUB_TOKEN` dengan `contents: write` pada job build; kebijakan repo/organisasi harus mengizinkan release.
+RBE tetap dipertahankan. Key hard-coded upstream diganti dengan pembacaan environment, bukan disalin ke source. Jangan upload log Soong/environment karena bisa memuat RBE headers; rotate key yang pernah terpublikasi.
+
+Release memakai **[`softprops/action-gh-release@v3`](https://github.com/softprops/action-gh-release)**, tanpa `gh` CLI atau script API release sendiri.
+
+- Token diambil dari repository secret `PAT`; kebijakan repo/organisasi harus mengizinkan token membuat release.
 - Tag unik: `lineage-18.1-RMX2185-<run_id>-<attempt>`, menunjuk commit workflow yang dibuild; tidak menimpa release lama.
-- SHA-256 diverifikasi sebelum membuat draft. OTA diupload sebagai stream, bukan dibaca seluruhnya ke RAM.
-- Draft baru dipublish setelah kedua asset terkonfirmasi nama, ukuran, dan status upload-nya. Gagal upload menyisakan draft untuk diperiksa/dihapus manual, bukan release publik parsial.
+- Harus ada tepat satu signed OTA, tidak kosong, dengan SHA-256 valid sebelum upload.
+- Action mengupload signed OTA dan `.sha256`; file tidak ditemukan → gagal. File release lama tidak ditimpa.
 - Secret lama `TS_AUTHKEY` tidak digunakan lagi dan boleh dihapus dari pengaturan repository.
 
 ## Build lokal
@@ -85,9 +90,9 @@ Build/validasi target-files gagal → tidak menghapus intermediates atau memulai
 for script in setup_rom.sh scripts/*.sh; do bash -n "$script"; done
 shellcheck setup_rom.sh scripts/*.sh
 python3 -m unittest discover -s tests -v
-node --test tests/test_release.js
+
 # Opsional, jika actionlint terpasang:
 actionlint
 ```
 
-Tes release memakai client GitHub palsu dan file fixture lokal; tidak mengupload atau membuat release sungguhan. Full sync/build/sign/release tetap perlu diuji pada runner baru dengan kapasitas dan secret yang sesuai.
+Tes validasi release menjalankan shell workflow dengan file fixture lokal; tidak mengupload atau membuat release sungguhan. Full sync/build/sign/release tetap perlu diuji pada runner baru dengan kapasitas dan secret yang sesuai.

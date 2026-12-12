@@ -179,13 +179,49 @@ class WorkflowTests(unittest.TestCase):
 
     def test_build_has_release_but_no_remote(self):
         workflow = (SCRIPTS.parent / '.github/workflows/build.yml').read_text()
-        self.assertIn('uses: actions/github-script@v9', workflow)
-        self.assertIn("require('./scripts/release.js')", workflow)
+        self.assertIn('uses: softprops/action-gh-release@v3', workflow)
+        self.assertIn('token: ${{ secrets.PAT }}', workflow)
+        self.assertIn('tag_name: ${{ env.TAG }}', workflow)
+        self.assertIn('fail_on_unmatched_files: true', workflow)
+        self.assertIn('lineage-*-RMX2185-signed.zip.sha256', workflow)
+        self.assertNotIn('actions/github-script', workflow)
         self.assertNotIn('gh release', workflow)
         self.assertIn('./setup_rom.sh', workflow)
         self.assertIn('./build.sh', workflow)
         self.assertNotIn('tailscale/', workflow)
         self.assertNotIn('while true', workflow)
+
+
+class ReleaseValidationTests(unittest.TestCase):
+    def test_release_validation_accepts_only_one_unchanged_ota_with_checksum(self):
+        import hashlib
+        import os
+        import textwrap
+
+        workflow = (SCRIPTS.parent / '.github/workflows/build.yml').read_text()
+        script = textwrap.dedent(workflow.split('      - name: Validate release files\n', 1)[1]
+                                 .split('        run: |\n', 1)[1].split('      - name:', 1)[0])
+        for scenario in ('valid', 'missing OTA', 'multiple OTAs', 'missing checksum', 'corrupt OTA', 'empty OTA'):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                product = root / 'out/target/product/RMX2185'
+                product.mkdir(parents=True)
+                ota = product / 'lineage-test-RMX2185-signed.zip'
+                ota.write_bytes(b'fixture OTA bytes' if scenario != 'empty OTA' else b'')
+                checksum = product / (ota.name + '.sha256')
+                checksum.write_text(f'{hashlib.sha256(ota.read_bytes()).hexdigest()}  {ota.name}\n')
+                if scenario == 'missing OTA':
+                    ota.unlink()
+                elif scenario == 'multiple OTAs':
+                    (product / 'lineage-other-RMX2185-signed.zip').write_bytes(b'other')
+                elif scenario == 'missing checksum':
+                    checksum.unlink()
+                elif scenario == 'corrupt OTA':
+                    ota.write_bytes(b'changed')
+                result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script],
+                                        env=dict(os.environ, AOSP_DIR=str(root)),
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode == 0, scenario == 'valid', result.stderr)
 
 
 class BuildPipelineTests(unittest.TestCase):
