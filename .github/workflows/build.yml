@@ -16,12 +16,10 @@ jobs:
     defaults:
       run:
         shell: bash
-
-    env:
-      AOSP_DIR: ${{ github.workspace }}/aosp
+    env:   
       PREP_REPORT_DIR: ${{ github.workspace }}/reports
       REMOVE_REPO_METADATA: '1'
-
+      OUT_ROM: ${{ github.workspace }}/aosp/out/target/product/RMX2185
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -38,73 +36,54 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: bimuafaq/keys
-          path: ${{ env.AOSP_DIR }}/vendor/lineage-priv/keys
+          path: aosp/vendor/lineage-priv/keys
           token: ${{ secrets.PAT }}
           persist-credentials: false
           fetch-depth: 1
 
       - name: Sync source
         working-directory: aosp
-        env:
-          BB_API_KEY: ${{ secrets.BB_API_KEY }}
-        run: ../build.sh sync
+        run: cp ../build.sh . && build.sh sync
 
       - name: Build target-files and otatools
         id: build_rom
         working-directory: aosp
         env:
           BB_API_KEY: ${{ secrets.BB_API_KEY }}
-        run: ../build.sh build
+        run: build.sh build
 
       - name: Show build error log
         if: ${{ failure() && steps.build_rom.outcome == 'failure' }}
+        working-directory: aosp
         run: |
-          if [[ -f "$AOSP_DIR/out/error.log" ]]; then
-            cat "$AOSP_DIR/out/error.log"
+          if [[ -f "out/error.log" ]]; then
+            cat "out/error.log"
           else
             echo 'error.log not found; see the build step output.'
           fi
 
       - name: Sign target-files and generate OTA
         working-directory: aosp
-        run: ../build.sh signed
+        run: build.sh signed
 
       - name: Validate OTA files
-        working-directory: ${{ env.AOSP_DIR }}/out/target/product/RMX2185
+        working-directory: 
         run: |
           shopt -s nullglob
           files=(lineage-*-RMX2185-signed.zip)
           (( ${#files[@]} == 1 ))
           test -s "${files[0]}"
           test -s "${files[0]}.sha256"
-          sha256sum -c "${files[0]}.sha256"
-
-      - name: Set up Python 3.10 for Telegram
-        id: telegram_python
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.10'
-          update-environment: false
+          sha256sum -c "${files[0]}.sha256" 
 
       - name: Upload to Telegram
         if: ${{ success() }}
-        working-directory: ${{ env.AOSP_DIR }}/out/target/product/RMX2185
+        working-directory: $OUT_ROM
         env:
-          UPLOAD_PYTHON: ${{ steps.telegram_python.outputs.python-path }}
           TG_CONF: ${{ secrets.TELEGRAM_UPLOAD_CONF }}
           TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: |
-          : "${TG_CONF:?Missing TELEGRAM_UPLOAD_CONF}"
-          : "${TG_CHAT_ID:?Missing TELEGRAM_CHAT_ID}"
-          umask 077
-          upload_dir=$(mktemp -d)
-          trap 'rm -rf -- "$upload_dir"' EXIT
-          "$UPLOAD_PYTHON" -m venv "$upload_dir/venv"
-          "$upload_dir/venv/bin/python" -m pip install --disable-pip-version-check telegram-upload==0.7.1
-          printf '%s' "$TG_CONF" | base64 --decode > "$upload_dir/config.zip"
-          export TELEGRAM_UPLOAD_CONFIG_DIRECTORY="$upload_dir/config"
-          "$upload_dir/venv/bin/python" -m zipfile -e "$upload_dir/config.zip" "$TELEGRAM_UPLOAD_CONFIG_DIRECTORY"
-          test -s "$TELEGRAM_UPLOAD_CONFIG_DIRECTORY/telegram-upload.json"
-          test -s "$TELEGRAM_UPLOAD_CONFIG_DIRECTORY/telegram-upload.session"
-          "$upload_dir/venv/bin/telegram-upload" --to "$TG_CHAT_ID" \
-            lineage-*-RMX2185-signed.zip lineage-*-RMX2185-signed.zip.sha256 </dev/null
+        run: |    
+          printf '%s' "$TG_CONF" | base64 --decode > config.zip
+          python3 -m pip install gdown telegram-upload telethon hachoir cryptg click
+          mkdir -p ~/.config && unzip -oq config.zip -d ~/.config
+         telegram-upload --to "$TG_CHAT_ID" lineage-*-signed.zip lineage-*-signed.zip.sha256
