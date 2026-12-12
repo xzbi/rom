@@ -1,5 +1,4 @@
-reports/
-/aosp/
+/rom/
 __pycache__/
 *.pyc
 *.log
