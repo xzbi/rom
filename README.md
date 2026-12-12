@@ -1,6 +1,6 @@
 # ROM build bot — LineageOS 18.1 / RMX2185
 
-Repo khusus build, signing OTA, dan GitHub Release. Tidak menyediakan sesi remote/SSH.
+Repo khusus build, signing OTA, dan upload hasil ke Telegram. Tidak menyediakan sesi remote/SSH atau membuat GitHub Release.
 
 ## Alur
 
@@ -13,10 +13,10 @@ Free disk → install dependencies
 → hapus symbols/ dan out/soong/.intermediates
 → sign target-files + generate OTA
 → cek CRC, metadata, dan SHA-256
-→ validasi checksum → upload OTA + checksum lewat action release
+→ validasi checksum → upload signed OTA + checksum ke Telegram
 ```
 
-Hanya satu workflow: **Build ROM and release** (`build.yml`), dijalankan manual lewat **Actions → Build ROM and release → Run workflow**. Push/PR tidak memicu build atau pemeriksaan otomatis; lint dan tes dijalankan lokal.
+Hanya satu workflow: **Build ROM and upload to Telegram** (`build.yml`), dijalankan manual lewat **Actions → Build ROM and upload to Telegram → Run workflow**. Push/PR tidak memicu build atau pemeriksaan otomatis; lint dan tes dijalankan lokal. Upload hanya berjalan setelah build/signing/validasi sukses.
 
 Build memakai Ubuntu 24.04, 2 jobs, timeout kompilasi 4 jam, total job 350 menit. Tidak memakai `bacon` atau full `make clean`.
 
@@ -24,7 +24,7 @@ Build memakai Ubuntu 24.04, 2 jobs, timeout kompilasi 4 jam, total job 350 menit
 
 ```text
 .github/workflows/
-  build.yml             # Orkestrasi build dan release
+  build.yml             # Orkestrasi build dan upload Telegram
 setup_rom.sh            # Entry point persiapan source
 scripts/
   install-deps.sh       # Dependency Ubuntu 24.04 amd64
@@ -34,27 +34,29 @@ scripts/
   build.sh              # Build → validasi → cleanup → signing
   resign-ota.sh         # Signing mandiri, tanpa kompilasi ulang
 
-tests/                  # Tes offline persiapan, build, dan release
+tests/                  # Tes offline persiapan, build, dan upload
 ```
 
 `setup_rom.sh` menyalin `build.sh` dan `resign-ota.sh` ke root source AOSP. Keduanya dijalankan dari sana, bukan langsung dari folder `scripts/` repo bot.
 
-## Secret dan release
+## Secret dan upload Telegram
 
 Secrets:
 
 - **`BB_API_KEY`**: RBE BuildBuddy melalui `vendorsetup.sh`.
-- **`PAT`**: token untuk upload GitHub Release; beri akses repository ini dengan permission **Contents: read and write**.
+- **`TELEGRAM_UPLOAD_CONF`**: base64 dari ZIP berisi `telegram-upload.json` dan `telegram-upload.session` yang sudah login, keduanya langsung di root ZIP (bukan folder `.config/`). Gunakan konfigurasi session default, bukan path absolut ke mesin lama.
+- **`TELEGRAM_CHAT_ID`**: tujuan upload yang dapat diakses akun session tersebut.
 
 RBE tetap dipertahankan. Key hard-coded upstream diganti dengan pembacaan environment, bukan disalin ke source. Jangan upload log Soong/environment karena bisa memuat RBE headers; rotate key yang pernah terpublikasi.
 
-Release memakai **[`softprops/action-gh-release@v3`](https://github.com/softprops/action-gh-release)**, tanpa `gh` CLI atau script API release sendiri.
+Upload memakai **[`telegram-upload`](https://github.com/Nekmo/telegram-upload)** dengan session akun Telegram, bukan token bot. Dependency dipasang dalam venv; tidak memakai `sudo pip` atau mengubah Python sistem. Telethon, hachoir, cryptg, dan click sudah menjadi dependency paket ini.
 
-- Token diambil dari repository secret `PAT`; kebijakan repo/organisasi harus mengizinkan token membuat release.
-- Tag unik: `lineage-18.1-RMX2185-<run_id>-<attempt>`, menunjuk commit workflow yang dibuild; tidak menimpa release lama.
 - Harus ada tepat satu signed OTA, tidak kosong, dengan SHA-256 valid sebelum upload.
-- Action mengupload signed OTA dan `.sha256`; file tidak ditemukan → gagal. File release lama tidak ditimpa.
-- Secret lama `TS_AUTHKEY` tidak digunakan lagi dan boleh dihapus dari pengaturan repository.
+- Hanya signed OTA dan `.sha256` yang diupload, bukan seluruh ZIP build atau konfigurasi session.
+- Konfigurasi diekstrak ke directory sementara berizin privat; trap membersihkan konfigurasi dan venv saat step keluar, termasuk ketika upload gagal. Session tidak valid gagal tanpa menunggu input login interaktif.
+- **Session memberi akses akun Telegram.** Simpan hanya sebagai secret; jangan commit, kirim ke chat, atau tampilkan isinya dalam log. Hindari memakai session yang sama bersamaan di mesin lain.
+- Batas file akun biasa 2 GiB, Premium 4 GiB. File melebihi batas akan gagal; workflow tidak memecah ROM otomatis.
+- Tidak perlu `PAT`, tag release, atau permission `contents: write`. Secret lama `PAT` dan `TS_AUTHKEY` tidak dipakai lagi dan boleh dihapus dari pengaturan repository.
 
 ## Build lokal
 
@@ -95,4 +97,4 @@ python3 -m unittest discover -s tests -v
 actionlint
 ```
 
-Tes validasi release menjalankan shell workflow dengan file fixture lokal; tidak mengupload atau membuat release sungguhan. Full sync/build/sign/release tetap perlu diuji pada runner baru dengan kapasitas dan secret yang sesuai.
+Tes validasi/upload menjalankan shell workflow dengan fixture lokal dan uploader palsu; tidak menghubungi Telegram. Full sync/build/sign/upload tetap perlu diuji pada runner baru dengan kapasitas dan secrets yang sesuai.

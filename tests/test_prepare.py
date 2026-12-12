@@ -177,13 +177,15 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('  pull_request:', workflow)
         self.assertNotIn('  schedule:', workflow)
 
-    def test_build_has_release_but_no_remote(self):
+    def test_build_uploads_to_telegram_without_release_or_remote(self):
         workflow = (SCRIPTS.parent / '.github/workflows/build.yml').read_text()
-        self.assertIn('uses: softprops/action-gh-release@v3', workflow)
-        self.assertIn('token: ${{ secrets.PAT }}', workflow)
-        self.assertIn('tag_name: ${{ env.TAG }}', workflow)
-        self.assertIn('fail_on_unmatched_files: true', workflow)
+        self.assertIn('TG_CONF: ${{ secrets.TELEGRAM_UPLOAD_CONF }}', workflow)
+        self.assertIn('TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}', workflow)
+        self.assertIn('if: ${{ success() }}', workflow)
         self.assertIn('lineage-*-RMX2185-signed.zip.sha256', workflow)
+        self.assertNotIn('softprops/', workflow)
+        self.assertNotIn('secrets.PAT', workflow)
+        self.assertNotIn('contents: write', workflow)
         self.assertNotIn('actions/github-script', workflow)
         self.assertNotIn('gh release', workflow)
         self.assertIn('./setup_rom.sh', workflow)
@@ -192,14 +194,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('while true', workflow)
 
 
-class ReleaseValidationTests(unittest.TestCase):
-    def test_release_validation_accepts_only_one_unchanged_ota_with_checksum(self):
+class UploadValidationTests(unittest.TestCase):
+    def test_upload_validation_accepts_only_one_unchanged_ota_with_checksum(self):
         import hashlib
         import os
         import textwrap
 
         workflow = (SCRIPTS.parent / '.github/workflows/build.yml').read_text()
-        script = textwrap.dedent(workflow.split('      - name: Validate release files\n', 1)[1]
+        script = textwrap.dedent(workflow.split('      - name: Validate OTA files\n', 1)[1]
                                  .split('        run: |\n', 1)[1].split('      - name:', 1)[0])
         for scenario in ('valid', 'missing OTA', 'multiple OTAs', 'missing checksum', 'corrupt OTA', 'empty OTA'):
             with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as directory:
