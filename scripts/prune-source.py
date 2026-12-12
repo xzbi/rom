@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audited Android 11/RMX2185 pruning. Dry-run by default. Never prune RBE."""
+
 import argparse
 import hashlib
 import json
@@ -11,7 +11,6 @@ import shutil
 OLD_CLANG = ('r370808', 'r370808b', 'r377782b', 'r377782c', 'r377782d')
 KEEP_CLANG = ('r383902b1', 'r353983c1', 'r383902b', 'r383902', '3289846',
               'r353983c', 'r365631c')
-# Whole projects are excluded by the pinned local manifest before sync.
 WHOLE = tuple('prebuilts/clang/host/linux-x86/clang-' + v for v in OLD_CLANG) + (
     'prebuilts/rust/linux-x86/1.34.2', 'tools/dexter/testdata',
 )
