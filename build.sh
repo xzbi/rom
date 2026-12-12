@@ -88,8 +88,9 @@ case "${1:-}" in
     sync) do_sync ;;
     build) do_build ;;
     signed) do_signed ;;
+    upload) do_upload ;;
     *)
-        echo "Usage: $0 {sync|build|signed}" >&2
+        echo "Usage: $0 {sync|build|signed|upload}" >&2
         exit 2
         ;;
 esac
