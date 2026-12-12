@@ -1,5 +1,4 @@
-name: Build ROM and upload to Telegram
-
+name: Build ROM
 on:
   workflow_dispatch:
 
