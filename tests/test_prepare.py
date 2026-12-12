@@ -168,6 +168,14 @@ class SafetyTests(unittest.TestCase):
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_no_custom_timeout_shortens_the_hosted_job_limit(self):
+        workflow = (SCRIPTS.parent / '.github/workflows/build.yml').read_text()
+        build = (SCRIPTS / 'build.sh').read_text()
+        self.assertNotIn('timeout-minutes:', workflow)
+        self.assertNotIn('TIMEOUT', workflow)
+        self.assertNotIn('TIMEOUT', build)
+        self.assertNotRegex(build, r'(?m)^timeout\s')
+
     def test_only_manual_build_workflow_remains(self):
         workflows = SCRIPTS.parent / '.github/workflows'
         self.assertEqual({p.name for p in workflows.iterdir()}, {'build.yml'})
@@ -263,11 +271,14 @@ class BuildPipelineTests(unittest.TestCase):
             else:
                 target.write_text('bad ZIP')
             original = target.read_bytes()
-            fakebin = root / 'bin'
-            fakebin.mkdir()
-            timeout = fakebin / 'timeout'
-            timeout.write_text(f'#!/bin/sh\nexit {build_status}\n')
-            timeout.chmod(0o755)
+            build = root / 'build'
+            build.mkdir()
+            (build / 'envsetup.sh').write_text(
+                'lunch() { [[ "$1" == lineage_RMX2185-user ]]; }\n'
+                'm() {\n'
+                '    [[ "$*" == "target-files-package otatools -j2" ]] || return 97\n'
+                f'    return {build_status}\n'
+                '}\n')
             hostbin = root / 'out/host/linux-x86/bin'
             hostbin.mkdir(parents=True)
             for name in ('sign_target_files_apks', 'ota_from_target_files'):
@@ -277,7 +288,7 @@ class BuildPipelineTests(unittest.TestCase):
             resign = root / 'resign-ota.sh'
             resign.write_text('#!/bin/sh\ntouch signing-started\n')
             resign.chmod(0o755)
-            env = dict(os.environ, PATH=str(fakebin) + ':' + os.environ['PATH'])
+            env = dict(os.environ, JOBS='2', LUNCH_TARGET='lineage_RMX2185-user')
             result = subprocess.run(['bash', str(root / 'build.sh')], env=env,
                                     capture_output=True, text=True)
             self.assertEqual(target.read_bytes(), original)

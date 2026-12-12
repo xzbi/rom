@@ -13,7 +13,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 350
     defaults:
       run:
         shell: bash
@@ -43,7 +42,6 @@ jobs:
         env:
           BB_API_KEY: ${{ secrets.BB_API_KEY }}
           JOBS: '2'
-          TIMEOUT: 4h
         run: ./build.sh
 
       - name: Validate OTA files

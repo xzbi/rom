@@ -18,7 +18,7 @@ Free disk → install dependencies
 
 Hanya satu workflow: **Build ROM and upload to Telegram** (`build.yml`), dijalankan manual lewat **Actions → Build ROM and upload to Telegram → Run workflow**. Push/PR tidak memicu build atau pemeriksaan otomatis; lint dan tes dijalankan lokal. Upload hanya berjalan setelah build/signing/validasi sukses.
 
-Build memakai Ubuntu 24.04, 2 jobs, timeout kompilasi 4 jam, total job 350 menit. Tidak memakai `bacon` atau full `make clean`.
+Build memakai Ubuntu 24.04 dan 2 jobs, tanpa timeout kompilasi sendiri. Workflow mengikuti timeout default GitHub Actions 360 menit dan batas GitHub-hosted runner **6 jam total**, termasuk sync, build, signing, dan upload. Build berhenti lebih awal jika selesai atau gagal. Tidak memakai `bacon` atau full `make clean`.
 
 ## Struktur
 
@@ -70,7 +70,7 @@ Pada Ubuntu 24.04 amd64 dengan disk cukup:
 ./scripts/install-deps.sh
 AOSP_DIR="$HOME/bi/aosp" ./setup_rom.sh
 cd "$HOME/bi/aosp"
-BB_API_KEY='<key-anda>' TIMEOUT=5h JOBS=2 ./build.sh
+BB_API_KEY='<key-anda>' JOBS=2 ./build.sh
 ```
 
 Sebaiknya inject `BB_API_KEY` lewat environment/secret manager, jangan tulis nilai asli di shell history.

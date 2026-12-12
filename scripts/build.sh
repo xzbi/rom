@@ -5,7 +5,6 @@ set -eo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 ROOT=$PWD
 JOBS=${JOBS:-2}
-TIMEOUT=${TIMEOUT:-5h}
 LUNCH_TARGET=${LUNCH_TARGET:-lineage_RMX2185-user}
 OUT="$ROOT/out/target/product/RMX2185"
 [[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || { echo 'Invalid JOBS' >&2; exit 2; }
@@ -16,10 +15,10 @@ esac
 [[ ! -e "$OUT/signed-target_files.zip" ]] || {
     echo 'Move previous signing outputs before rebuilding.' >&2; exit 1;
 }
-printf 'Target: %s | Jobs: %s | Timeout: %s\n' "$LUNCH_TARGET" "$JOBS" "$TIMEOUT"
+printf 'Target: %s | Jobs: %s\n' "$LUNCH_TARGET" "$JOBS"
 # Expand positional parameters inside the child shell, not the parent.
 # shellcheck disable=SC2016
-timeout --signal=TERM --kill-after=2m "$TIMEOUT" bash -c '
+bash -c '
     set -e
     cd -- "$1"
     source build/envsetup.sh
