@@ -81,7 +81,7 @@ with tarfile.open(sys.argv[1], 'r:gz') as archive:
         shutil.rmtree(root / name, ignore_errors=True)
     archive.extractall(root, members=members, filter='data')
 PY
-cp "$BOT_ROOT/helpers/build.sh" "$BOT_ROOT/helpers/resign-ota.sh" .
+cp "$BOT_ROOT/scripts/build.sh" "$BOT_ROOT/scripts/resign-ota.sh" .
 chmod +x build.sh resign-ota.sh
 python3 "$BOT_ROOT/scripts/prune-source.py" --apply --root "$PWD" --report "$REPORTS/prune.json"
 # Build workflow saves space; manual source prep can keep Git by leaving this 0.

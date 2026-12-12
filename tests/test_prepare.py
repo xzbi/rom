@@ -163,22 +163,25 @@ class SafetyTests(unittest.TestCase):
                      '/usr/local/lib/android/sdk', '/opt/pipx/venvs/ansible-core'):
             self.assertIn('Would remove: ' + name, result.stdout)
         for name in ('/opt/runner-cache', '/opt/hca', '/usr/local/bin/node',
-                     '/usr/local/bin/tailscaled', '/usr/bin/python3'):
+                     '/usr/bin/python3'):
             self.assertNotIn('Would remove: ' + name, result.stdout)
 
 
 class WorkflowTests(unittest.TestCase):
-    def test_development_has_no_build_or_write_token(self):
-        workflow = (SCRIPTS.parent / '.github/workflows/development.yml').read_text()
-        self.assertIn('tailscale/github-action@v4', workflow)
-        self.assertIn('while true; do sleep 60; done', workflow)
-        self.assertNotIn('contents: write', workflow)
-        self.assertNotIn('run: ./setup_rom.sh', workflow)
-        self.assertNotIn('run: ./build.sh', workflow)
+    def test_only_manual_build_workflow_remains(self):
+        workflows = SCRIPTS.parent / '.github/workflows'
+        self.assertEqual({p.name for p in workflows.iterdir()}, {'build.yml'})
+        workflow = (workflows / 'build.yml').read_text()
+        self.assertIn('  workflow_dispatch:', workflow)
+        self.assertNotIn('  push:', workflow)
+        self.assertNotIn('  pull_request:', workflow)
+        self.assertNotIn('  schedule:', workflow)
 
     def test_build_has_release_but_no_remote(self):
         workflow = (SCRIPTS.parent / '.github/workflows/build.yml').read_text()
-        self.assertIn('gh release create', workflow)
+        self.assertIn('uses: actions/github-script@v9', workflow)
+        self.assertIn("require('./scripts/release.js')", workflow)
+        self.assertNotIn('gh release', workflow)
         self.assertIn('./setup_rom.sh', workflow)
         self.assertIn('./build.sh', workflow)
         self.assertNotIn('tailscale/', workflow)
@@ -192,7 +195,7 @@ class BuildPipelineTests(unittest.TestCase):
         import zipfile
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            shutil.copy(SCRIPTS.parent / 'helpers/build.sh', root / 'build.sh')
+            shutil.copy(SCRIPTS / 'build.sh', root / 'build.sh')
             intermediates = root / 'out/soong/.intermediates'
             intermediates.mkdir(parents=True)
             marker = intermediates / 'keep-on-failure'

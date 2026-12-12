@@ -13,7 +13,7 @@ if [[ ${GITHUB_ACTIONS:-} != true || ${RUNNER_ENVIRONMENT:-} != github-hosted ]]
 fi
 printf '\nDisk before cleanup:\n'
 df -h /
-# Do not remove runner internals, Node, SSH, Tailscale, Python system or Docker.
+# Do not remove runner internals, Node, system Python or Docker.
 paths=(
     /usr/local/lib/android/sdk
     /usr/local/share/chromium /usr/local/share/vcpkg
