@@ -63,7 +63,7 @@ jobs:
           fi
 
       - name: Sign target-files and generate OTA
-        working-directory: aosp
+        working-directory: ~/rom
         run: build.sh signed
 
       - name: Validate OTA files
