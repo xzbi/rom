@@ -8,10 +8,7 @@ case "${1:-}" in
     --dry-run) DRY_RUN=1 ;;
     *) echo 'Usage: debloat-runner.sh [--dry-run]' >&2; exit 2;;
 esac
-if [[ ${GITHUB_ACTIONS:-} != true || ${RUNNER_ENVIRONMENT:-} != github-hosted ]]; then
-    echo 'Refusing cleanup outside a disposable GitHub-hosted runner.' >&2
-    exit 1
-fi
+
 printf '\nDisk before cleanup:\n'
 df -h /
 
@@ -68,7 +65,6 @@ for directory in ('/usr/bin', '/usr/local/bin', '/opt/pipx_bin'):
             path.unlink()
 PY
 
-# Hosted images are disposable; package database may still list removed tooling.
 # Keep JDK 11/17 (and all package-managed system build libraries).
 packages=()
 for package in temurin-8-jdk temurin-21-jdk temurin-25-jdk; do
