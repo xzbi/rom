@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# DESTRUCTIVE. Only a disposable GitHub-hosted Ubuntu runner is supported.
+ 
 set -euo pipefail
+
 DRY_RUN=0
 case "${1:-}" in
     '') ;;
@@ -13,6 +14,7 @@ if [[ ${GITHUB_ACTIONS:-} != true || ${RUNNER_ENVIRONMENT:-} != github-hosted ]]
 fi
 printf '\nDisk before cleanup:\n'
 df -h /
+
 # Do not remove runner internals, Node, system Python or Docker.
 paths=(
     /usr/local/lib/android/sdk
@@ -30,6 +32,7 @@ paths=(
     /opt/pipx/venvs/ansible-core
     /opt/actionarchivecache
 )
+
 # Standalone binaries removed in the manual experiment; skip package-owned files.
 for name in minikube bicep pulumi pulumi-language-yaml pulumi-language-dotnet \
     pulumi-language-go pulumi-language-python pulumi-language-nodejs \
@@ -45,6 +48,7 @@ if (( DRY_RUN )); then
     exit 0
 fi
 sudo rm -rf -- "${paths[@]}"
+
 # Unlink only launchers pointing into the deleted payloads, not arbitrary broken links.
 sudo python3 - <<'PY'
 from pathlib import Path
@@ -63,6 +67,7 @@ for directory in ('/usr/bin', '/usr/local/bin', '/opt/pipx_bin'):
             print('Unlink:', path)
             path.unlink()
 PY
+
 # Hosted images are disposable; package database may still list removed tooling.
 # Keep JDK 11/17 (and all package-managed system build libraries).
 packages=()
@@ -74,7 +79,7 @@ done
 if (( ${#packages[@]} )); then
     sudo env DEBIAN_FRONTEND=noninteractive apt-get purge -y "${packages[@]}"
 fi
-# Deliberately no blanket autoremove: runner image dependencies can change.
+
 sudo apt-get clean
 printf '\nDisk after cleanup:\n'
 df -h /
