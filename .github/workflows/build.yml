@@ -1,5 +1,3 @@
-fix workflows ini 
-
 name: Build ROM and upload to Telegram
 
 on:
