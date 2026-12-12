@@ -42,6 +42,8 @@ Jalankan dari repo bot; source berada di `${GITHUB_WORKSPACE}/aosp` pada Actions
 
 Signing sudah menyatu di `build.sh`; tidak ada script signer yang disalin ke AOSP. Tiap step berhenti saat command gagal; step berikutnya tidak dijalankan oleh workflow.
 
+Tahap build mencetak exit status dan meneruskan kegagalan compiler/pipeline atau `tee` sebagai status nonzero, sebelum validasi/cleanup. Jika step build gagal, step **Show build error log** menjalankan `cat "$AOSP_DIR/out/error.log"`; bila log belum dibuat, pesan fallback ditampilkan. Job tetap gagal dan signing/upload tidak berjalan.
+
 ## Secret dan upload Telegram
 
 Secrets:
@@ -51,7 +53,7 @@ Secrets:
 - **`TELEGRAM_UPLOAD_CONF`**: base64 dari ZIP berisi `telegram-upload.json` dan `telegram-upload.session` yang sudah login, keduanya langsung di root ZIP (bukan folder `.config/`). Gunakan konfigurasi session default, bukan path absolut ke mesin lama.
 - **`TELEGRAM_CHAT_ID`**: tujuan upload yang dapat diakses akun session tersebut.
 
-RBE tetap dipertahankan. Reclient dipasang langsung lewat `wget -qO- ... | tar -xz`, setelah menghapus `latest` dan `live`, tanpa checksum atau pemeriksaan arsip tambahan. Key hard-coded upstream diganti dengan pembacaan environment, bukan disalin ke source. Jangan upload log Soong/environment karena bisa memuat RBE headers; rotate key yang pernah terpublikasi.
+RBE tetap dipertahankan. Reclient dipasang langsung lewat `wget -qO- ... | tar -xz`, setelah menghapus `latest` dan `live`, tanpa checksum atau pemeriksaan arsip tambahan. `vendor/extra/vendorsetup.sh` dibiarkan sesuai upstream, tanpa rewrite `BB_API_KEY`; assignment upstream dapat menimpa environment/secret. Log kegagalan Soong yang ditampilkan di Actions bisa memuat command atau RBE headers; jangan membagikan kredensial dan rotate key yang pernah terpublikasi.
 
 Upload memakai **[`telegram-upload==0.7.1`](https://pypi.org/project/telegram-upload/)** dengan session akun Telegram, bukan token bot. Khusus uploader, **[`actions/setup-python@v7`](https://github.com/actions/setup-python)** memasang **Python 3.10**, lalu executable dari output `python-path` dipakai untuk membuat venv. Python 3.12 sistem tetap dipakai tahap persiapan/build; PATH global tidak diubah. Telethon, hachoir, cryptg, dan click sudah menjadi dependency `telegram-upload`.
 

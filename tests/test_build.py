@@ -19,7 +19,8 @@ BOT = Path(__file__).resolve().parents[1]
 class BuildPipelineTests(unittest.TestCase):
     def run_fixture(self, build_status=0, valid_zip=True, sync_status=0, breakfast_status=0,
                     workspace=True, download_status=0, patch_status=0,
-                    sign_status=0, ota_status=0, valid_ota=True, signed_only=False):
+                    sign_status=0, ota_status=0, valid_ota=True, signed_only=False,
+                    pipeline_build=False):
         self.assertTrue((BOT / 'build.sh').is_file(), 'Missing unified root build.sh')
         with tempfile.TemporaryDirectory(prefix='rom build ') as directory:
             root = Path(directory)
@@ -79,7 +80,11 @@ class BuildPipelineTests(unittest.TestCase):
                 m() {
                     [[ "$*" == 'target-files-package otatools -j4' ]] || return 97
                     echo build >> "$STAGES"
-                    return "$BUILD_STATUS"
+                    if [[ "$PIPELINE_BUILD" == 1 ]]; then
+                        (exit "$BUILD_STATUS") | cat
+                    else
+                        return "$BUILD_STATUS"
+                    fi
                 }
                 '''))
             target_rel = ('out/target/product/RMX2185/obj/PACKAGING/'
@@ -168,7 +173,7 @@ class BuildPipelineTests(unittest.TestCase):
                        BREAKFAST_STATUS=str(breakfast_status), JOBS='99', SYNC_JOBS='99',
                        DOWNLOAD_STATUS=str(download_status), PATCH_STATUS=str(patch_status),
                        SIGN_STATUS=str(sign_status), OTA_STATUS=str(ota_status),
-                       VALID_OTA=str(int(valid_ota)),
+                       VALID_OTA=str(int(valid_ota)), PIPELINE_BUILD=str(int(pipeline_build)),
                        LUNCH_TARGET='invalid-ignored')
             env.pop('AOSP_DIR', None)
             env.pop('KEYS_DIR', None)
@@ -211,8 +216,8 @@ class BuildPipelineTests(unittest.TestCase):
                                      'unverified fixture client')
                     self.assertFalse((source / 'prebuilts/remoteexecution-client/latest/stale').exists())
                     self.assertFalse((source / 'prebuilts/remoteexecution-client/live/stale').exists())
-                    self.assertIn('BB_API_KEY="${BB_API_KEY:-}"',
-                                  (source / 'vendor/extra/vendorsetup.sh').read_text())
+                    self.assertEqual((source / 'vendor/extra/vendorsetup.sh').read_text(),
+                                     'export BB_API_KEY=upstream-placeholder\n')
                 self.assertTrue((root / 'reports/manifest-resolved.xml').is_file())
                 self.assertEqual((root / 'reports/prune.json').is_file(),
                                  not (patch_status or download_status))
@@ -258,6 +263,14 @@ class BuildPipelineTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertTrue(preserved)
         self.assertEqual(signed, [])
+
+    def test_build_pipeline_failure_reports_original_status_and_stops(self):
+        result, preserved, signed, stages = self.run_fixture(build_status=23, pipeline_build=True)
+        self.assertEqual(result.returncode, 23, result.stdout + result.stderr)
+        self.assertIn('Build stage exit status: 23', result.stderr)
+        self.assertTrue(preserved)
+        self.assertEqual(signed, [])
+        self.assertEqual(stages, ['patch', 'breakfast', 'build'])
 
     def test_breakfast_failure_never_builds_cleans_or_signs(self):
         result, preserved, signed, stages = self.run_fixture(breakfast_status=24)

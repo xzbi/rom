@@ -24,14 +24,6 @@ do_sync() {
     rm -rf -- external/chromium-webview vendor/extra
     git clone --depth=1 -b master https://github.com/LineageOS/android_external_chromium-webview.git external/chromium-webview
     git clone --depth=1 -b master https://github.com/bimuafaq/android_vendor_extra.git vendor/extra
-    # Read the API key from the environment instead of retaining the upstream key.
-    python3 - <<'PY'
-from pathlib import Path
-import re
-p = Path('vendor/extra/vendorsetup.sh')
-p.write_text(re.sub(r'^\s*export BB_API_KEY=.*$',
-                    'export BB_API_KEY="${BB_API_KEY:-}"', p.read_text(), flags=re.M))
-PY
     rm -rf prebuilts/remoteexecution-client/{latest,live}
     wget -qO- https://github.com/bimuafaq/android_vendor_extra/releases/download/reclient/reclient.tar.gz | tar -xz -C prebuilts/remoteexecution-client/
     python3 "$BOT_ROOT/scripts/prune-source.py" --apply --root "$PWD" --report "$REPORTS/prune.json"
@@ -44,14 +36,17 @@ PY
 do_build() {
     cd "$AOSP_DIR"
     OUT="$PWD/out/target/product/RMX2185"
+    local status=0
     # Android envsetup reads unset variables; keep nounset out of this child shell.
     bash -c '
-        set -e
+        set -eo pipefail
         cd -- "$1"
         source build/envsetup.sh
         breakfast RMX2185 user
         m target-files-package otatools -j4
-    ' -- "$PWD" 2>&1 | tee "build-target-files-$(date +%Y%m%d-%H%M%S).log"
+    ' -- "$PWD" 2>&1 | tee "build-target-files-$(date +%Y%m%d-%H%M%S).log" || status=$?
+    echo "Build stage exit status: $status" >&2
+    (( status == 0 )) || return "$status"
 
     # Validate before deleting intermediates needed to recover a failed build.
     shopt -s nullglob

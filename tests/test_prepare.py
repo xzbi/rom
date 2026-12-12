@@ -265,6 +265,36 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn(f'\ndo_{action}() {{\n', definitions)
             self.assertRegex(dispatch, rf'\b{action}\)\s+do_{action}\s+;;')
 
+    def test_build_failure_prints_soong_error_log(self):
+        import os
+        import textwrap
+
+        workflow = (SCRIPTS.parent / '.github/workflows/build.yml').read_text()
+        build_step = workflow.split('      - name: Build target-files and otatools\n', 1)[1]
+        build_step = build_step.split('      - name:', 1)[0]
+        self.assertIn('id: build_rom', build_step)
+        self.assertNotIn('continue-on-error:', workflow)
+        diagnostic = workflow.split('      - name: Show build error log\n', 1)[1]
+        diagnostic = diagnostic.split('      - name:', 1)[0]
+        self.assertIn("if: ${{ failure() && steps.build_rom.outcome == 'failure' }}", diagnostic)
+        self.assertLess(workflow.index('      - name: Build target-files and otatools\n'),
+                        workflow.index('      - name: Show build error log\n'))
+        self.assertLess(workflow.index('      - name: Show build error log\n'),
+                        workflow.index('      - name: Sign target-files and generate OTA\n'))
+        script = textwrap.dedent(diagnostic.split('        run: |\n', 1)[1])
+        for present in (True, False):
+            with self.subTest(present=present), tempfile.TemporaryDirectory() as directory:
+                source = Path(directory) / 'aosp with spaces'
+                (source / 'out').mkdir(parents=True)
+                if present:
+                    (source / 'out/error.log').write_text('FAILED: fixture compiler error\n')
+                result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script],
+                                        env=dict(os.environ, AOSP_DIR=str(source)),
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('FAILED: fixture compiler error' if present else 'error.log not found',
+                              result.stdout)
+
     def test_python_310_is_set_up_only_after_build_and_cleanup(self):
         workflow = (SCRIPTS.parent / '.github/workflows/build.yml').read_text()
         setup = workflow.index('      - name: Set up Python 3.10 for Telegram')

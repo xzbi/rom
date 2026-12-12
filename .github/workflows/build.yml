@@ -49,9 +49,19 @@ jobs:
         run: ./build.sh sync
 
       - name: Build target-files and otatools
+        id: build_rom
         env:
           BB_API_KEY: ${{ secrets.BB_API_KEY }}
         run: ./build.sh build
+
+      - name: Show build error log
+        if: ${{ failure() && steps.build_rom.outcome == 'failure' }}
+        run: |
+          if [[ -f "$AOSP_DIR/out/error.log" ]]; then
+            cat "$AOSP_DIR/out/error.log"
+          else
+            echo 'error.log not found; see the build step output.'
+          fi
 
       - name: Sign target-files and generate OTA
         run: ./build.sh signed
