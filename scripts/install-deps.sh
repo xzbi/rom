@@ -14,21 +14,9 @@ sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommen
     libsdl1.2-dev libssl-dev libxml2 libxml2-utils lz4 lzop pngcrush \
     rsync schedtool squashfs-tools unzip wget xsltproc xxd zip zlib1g-dev
 
-# Android 11 prebuilts need libtinfo.so.5 / libncurses.so.5 on Noble.
-tmp=$(mktemp -d)
-trap 'rm -rf -- "$tmp"' EXIT
-base=https://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses
-curl -fsSL --retry 3 "$base/libtinfo5_6.3-2_amd64.deb" -o "$tmp/libtinfo5.deb"
-curl -fsSL --retry 3 "$base/libncurses5_6.3-2_amd64.deb" -o "$tmp/libncurses5.deb"
-(
-    cd "$tmp"
-    printf '%s\n' \
-        'd2597b5aec92a930cf549e1b429ad892595813e72ec7814685ea146a9fb715e5  libtinfo5.deb' \
-        'd9b8efb37a056e01c46d93c7ef6977aa04ad2586978137d9a3954c15ad5d14c3  libncurses5.deb' \
-        | sha256sum -c -
-)
-sudo dpkg -i "$tmp/libtinfo5.deb" "$tmp/libncurses5.deb"
+wget https://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libtinfo5_6.3-2_amd64.deb && sudo dpkg -i libtinfo5_6.3-2_amd64.deb && rm -f libtinfo5_6.3-2_amd64.deb
+wget https://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libncurses5_6.3-2_amd64.deb && sudo dpkg -i libncurses5_6.3-2_amd64.deb && rm -f libncurses5_6.3-2_amd64.deb
 curl -fsSL --retry 3 https://storage.googleapis.com/git-repo-downloads/repo -o "$tmp/repo"
 sudo install -m 0755 "$tmp/repo" /usr/local/bin/repo
 sudo apt-get clean
-mkdir -p aosp
+mkdir -p ~/rom
