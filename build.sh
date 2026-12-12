@@ -3,11 +3,10 @@
 set -euo pipefail
 OUT="~/rom/out/target/product/RMX2185"
 
-do_sync() {
-    
-    export GIT_TERMINAL_PROMPT=0
-    export GIT_AUTHOR_NAME='ROM bot' GIT_AUTHOR_EMAIL='rom-bot@users.noreply.github.com'
-    export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+do_sync() {  
+    git config --global user.name user
+    git config --global user.email user@aosp.com
+    git config --global color.ui false
 
     repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --depth=1 --no-clone-bundle
     git clone --depth=1 -b main https://github.com/bimuafaq/local_manifests.git .repo/local_manifests
