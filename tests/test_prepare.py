@@ -258,6 +258,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('JOBS', build)
         self.assertNotIn('LUNCH_TARGET', build)
 
+    def test_case_dispatches_to_named_stage_functions(self):
+        build = (SCRIPTS.parent / 'build.sh').read_text()
+        definitions, dispatch = build.split('case "${1:-}" in', 1)
+        for action in ('sync', 'build', 'signed'):
+            self.assertIn(f'\ndo_{action}() {{\n', definitions)
+            self.assertRegex(dispatch, rf'\b{action}\)\s+do_{action}\s+;;')
+
     def test_python_310_is_set_up_only_after_build_and_cleanup(self):
         workflow = (SCRIPTS.parent / '.github/workflows/build.yml').read_text()
         setup = workflow.index('      - name: Set up Python 3.10 for Telegram')
