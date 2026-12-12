@@ -34,14 +34,9 @@ jobs:
       - name: Install dependencies
         run: ./scripts/install-deps.sh
 
-      - name: Prepare source
-        run: ./setup_rom.sh
-
-      - name: Build target-files, clean intermediates, sign OTA
-        working-directory: ${{ env.AOSP_DIR }}
+      - name: Prepare source, build target-files, clean intermediates, sign OTA
         env:
           BB_API_KEY: ${{ secrets.BB_API_KEY }}
-          JOBS: '2'
         run: ./build.sh
 
       - name: Validate OTA files

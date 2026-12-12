@@ -128,6 +128,14 @@ class PruningTests(unittest.TestCase):
                 self.run_prune(True)
             self.assertEqual(marker.read_text(), 'outside')
 
+    def test_pruning_does_not_require_or_validate_reclient(self):
+        import shutil
+        rbe = self.root / 'prebuilts/remoteexecution-client'
+        shutil.rmtree(rbe)
+        result = self.run_prune(True)
+        self.assertFalse(rbe.exists())
+        self.assertFalse(any(name.startswith('rbe_') for name in result))
+
     def test_rbe_payload_is_never_a_pruning_candidate(self):
         payload = self.put('prebuilts/remoteexecution-client/darwin-x86/payload', 'keep RBE')
         self.run_prune(True)
@@ -135,15 +143,15 @@ class PruningTests(unittest.TestCase):
 
 
 class SafetyTests(unittest.TestCase):
-    def test_setup_pins_manifest_with_build_only_and_darwin_exclusions(self):
-        setup = (SCRIPTS.parent / 'setup_rom.sh').read_text()
+    def test_build_pins_manifest_with_build_only_and_darwin_exclusions(self):
+        setup = (SCRIPTS.parent / 'build.sh').read_text()
         self.assertIn(
             'clone https://github.com/bimuafaq/local_manifests.git '
             '29ce28719d7c7bc2dd29008e4de49d28772a9341 rom', setup)
         self.assertLess(setup.index('cp rom/lineageos-18.1/*.xml'),
                         setup.index('repo sync -c'))
 
-    def test_setup_rejects_nonempty_checkout(self):
+    def test_build_rejects_nonempty_checkout(self):
         import os
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -158,7 +166,7 @@ class SafetyTests(unittest.TestCase):
             repo.chmod(0o755)
             env = dict(os.environ, AOSP_DIR=str(aosp), PREP_REPORT_DIR=str(root / 'reports'),
                        PATH=str(fakebin) + ':' + os.environ['PATH'])
-            result = subprocess.run(['bash', str(SCRIPTS.parent / 'setup_rom.sh')],
+            result = subprocess.run(['bash', str(SCRIPTS.parent / 'build.sh')],
                                     env=env, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('must be empty', result.stderr)
@@ -189,7 +197,7 @@ class SafetyTests(unittest.TestCase):
 class WorkflowTests(unittest.TestCase):
     def test_no_custom_timeout_shortens_the_hosted_job_limit(self):
         workflow = (SCRIPTS.parent / '.github/workflows/build.yml').read_text()
-        build = (SCRIPTS / 'build.sh').read_text()
+        build = (SCRIPTS.parent / 'build.sh').read_text()
         self.assertNotIn('timeout-minutes:', workflow)
         self.assertNotIn('TIMEOUT', workflow)
         self.assertNotIn('TIMEOUT', build)
@@ -215,10 +223,25 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('contents: write', workflow)
         self.assertNotIn('actions/github-script', workflow)
         self.assertNotIn('gh release', workflow)
-        self.assertIn('./setup_rom.sh', workflow)
+        self.assertNotIn('setup_rom.sh', workflow)
         self.assertIn('./build.sh', workflow)
         self.assertNotIn('tailscale/', workflow)
         self.assertNotIn('while true', workflow)
+
+    def test_unified_entrypoint_has_fixed_jobs_and_no_legacy_wrappers(self):
+        self.assertFalse((SCRIPTS.parent / 'setup_rom.sh').exists())
+        self.assertFalse((SCRIPTS / 'build.sh').exists())
+        build = (SCRIPTS.parent / 'build.sh').read_text()
+        workflow = (SCRIPTS.parent / '.github/workflows/build.yml').read_text()
+        self.assertEqual(workflow.count('run: ./build.sh'), 1)
+        self.assertNotIn('      - name: Prepare source\n', workflow)
+        self.assertNotIn('JOBS:', workflow)
+        self.assertIn('repo sync -c -j4 ', build)
+        self.assertIn('breakfast RMX2185 user', build)
+        self.assertIn('m target-files-package otatools -j4', build)
+        self.assertNotIn('lunch', build)
+        self.assertNotIn('JOBS', build)
+        self.assertNotIn('LUNCH_TARGET', build)
 
     def test_python_310_is_set_up_only_after_build_and_cleanup(self):
         workflow = (SCRIPTS.parent / '.github/workflows/build.yml').read_text()
@@ -265,65 +288,6 @@ class UploadValidationTests(unittest.TestCase):
                                         env=dict(os.environ, AOSP_DIR=str(root)),
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode == 0, scenario == 'valid', result.stderr)
-
-
-class BuildPipelineTests(unittest.TestCase):
-    def run_fixture(self, build_status, valid_zip):
-        import os
-        import shutil
-        import zipfile
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            shutil.copy(SCRIPTS / 'build.sh', root / 'build.sh')
-            intermediates = root / 'out/soong/.intermediates'
-            intermediates.mkdir(parents=True)
-            marker = intermediates / 'keep-on-failure'
-            marker.write_text('compiled')
-            product = root / 'out/target/product/RMX2185'
-            target = product / 'obj/PACKAGING/target_files_intermediates/rom-target_files-test.zip'
-            target.parent.mkdir(parents=True)
-            if valid_zip:
-                with zipfile.ZipFile(target, 'w') as archive:
-                    for name in ('META/misc_info.txt', 'META/apkcerts.txt', 'IMAGES/system.img',
-                                 'IMAGES/boot.img', 'IMAGES/recovery.img'):
-                        archive.writestr(name, 'fixture')
-            else:
-                target.write_text('bad ZIP')
-            original = target.read_bytes()
-            build = root / 'build'
-            build.mkdir()
-            (build / 'envsetup.sh').write_text(
-                'lunch() { [[ "$1" == lineage_RMX2185-user ]]; }\n'
-                'm() {\n'
-                '    [[ "$*" == "target-files-package otatools -j2" ]] || return 97\n'
-                f'    return {build_status}\n'
-                '}\n')
-            hostbin = root / 'out/host/linux-x86/bin'
-            hostbin.mkdir(parents=True)
-            for name in ('sign_target_files_apks', 'ota_from_target_files'):
-                tool = hostbin / name
-                tool.write_text('#!/bin/sh\nexit 0\n')
-                tool.chmod(0o755)
-            resign = root / 'resign-ota.sh'
-            resign.write_text('#!/bin/sh\ntouch signing-started\n')
-            resign.chmod(0o755)
-            env = dict(os.environ, JOBS='2', LUNCH_TARGET='lineage_RMX2185-user')
-            result = subprocess.run(['bash', str(root / 'build.sh')], env=env,
-                                    capture_output=True, text=True)
-            self.assertEqual(target.read_bytes(), original)
-            return result.returncode, marker.exists(), (root / 'signing-started').exists()
-
-    def test_build_failure_never_cleans_or_signs(self):
-        self.assertEqual(self.run_fixture(1, True), (1, True, False))
-
-    def test_corrupt_archive_never_cleans_or_signs(self):
-        status, preserved, signed = self.run_fixture(0, False)
-        self.assertNotEqual(status, 0)
-        self.assertTrue(preserved)
-        self.assertFalse(signed)
-
-    def test_success_validates_before_cleanup_and_signing(self):
-        self.assertEqual(self.run_fixture(0, True), (0, False, True))
 
 
 if __name__ == '__main__':

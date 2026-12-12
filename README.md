@@ -18,26 +18,25 @@ Free disk → install dependencies
 
 Hanya satu workflow: **Build ROM and upload to Telegram** (`build.yml`), dijalankan manual lewat **Actions → Build ROM and upload to Telegram → Run workflow**. Push/PR tidak memicu build atau pemeriksaan otomatis; lint dan tes dijalankan lokal. Upload hanya berjalan setelah build/signing/validasi sukses.
 
-Build memakai Ubuntu 24.04 dan 2 jobs, tanpa timeout kompilasi sendiri. Workflow mengikuti timeout default GitHub Actions 360 menit dan batas GitHub-hosted runner **6 jam total**, termasuk sync, build, signing, dan upload. Build berhenti lebih awal jika selesai atau gagal. Tidak memakai `bacon` atau full `make clean`.
+Build memakai Ubuntu 24.04, `breakfast RMX2185 user`, dan `-j4` langsung pada command sync/build, tanpa variabel jobs atau timeout kompilasi sendiri. Workflow mengikuti timeout default GitHub Actions 360 menit dan batas GitHub-hosted runner **6 jam total**, termasuk sync, build, signing, dan upload. Build berhenti lebih awal jika selesai atau gagal. Tidak memakai `bacon` atau full `make clean`.
 
 ## Struktur
 
 ```text
 .github/workflows/
   build.yml             # Orkestrasi build dan upload Telegram
-setup_rom.sh            # Entry point persiapan source
+build.sh                # Entry point sync → prune → build → validasi → cleanup → signing
 scripts/
   install-deps.sh       # Dependency Ubuntu 24.04 amd64
   debloat-runner.sh     # Cleanup khusus disposable GitHub-hosted runner
   apply-patches.py      # Patch sesuai daftar upstream
   prune-source.py       # Pruning dengan validasi layout/toolchain
-  build.sh              # Build → validasi → cleanup → signing
   resign-ota.sh         # Signing mandiri, tanpa kompilasi ulang
 
 tests/                  # Tes offline persiapan, build, dan upload
 ```
 
-`setup_rom.sh` menyalin `build.sh` dan `resign-ota.sh` ke root source AOSP. Keduanya dijalankan dari sana, bukan langsung dari folder `scripts/` repo bot.
+Jalankan `./build.sh` dari repo bot; script berpindah ke `AOSP_DIR` dan menjalankan persiapan sampai signing dalam satu alur. Hanya `resign-ota.sh` yang disalin ke root AOSP untuk retry signing tanpa kompilasi ulang.
 
 ## Secret dan upload Telegram
 
@@ -47,7 +46,7 @@ Secrets:
 - **`TELEGRAM_UPLOAD_CONF`**: base64 dari ZIP berisi `telegram-upload.json` dan `telegram-upload.session` yang sudah login, keduanya langsung di root ZIP (bukan folder `.config/`). Gunakan konfigurasi session default, bukan path absolut ke mesin lama.
 - **`TELEGRAM_CHAT_ID`**: tujuan upload yang dapat diakses akun session tersebut.
 
-RBE tetap dipertahankan. Key hard-coded upstream diganti dengan pembacaan environment, bukan disalin ke source. Jangan upload log Soong/environment karena bisa memuat RBE headers; rotate key yang pernah terpublikasi.
+RBE dan pemasangan reclient tetap dipertahankan, tanpa preflight keberadaan client, inventaris/hash RBE, checksum reclient, atau pemeriksaan layout `live/latest`. Ekstraksi arsip tetap memakai filter path aman bawaan Python. Key hard-coded upstream diganti dengan pembacaan environment, bukan disalin ke source. Jangan upload log Soong/environment karena bisa memuat RBE headers; rotate key yang pernah terpublikasi.
 
 Upload memakai **[`telegram-upload==0.7.1`](https://pypi.org/project/telegram-upload/)** dengan session akun Telegram, bukan token bot. Khusus uploader, **[`actions/setup-python@v7`](https://github.com/actions/setup-python)** memasang **Python 3.10**, lalu executable dari output `python-path` dipakai untuk membuat venv. Python 3.12 sistem tetap dipakai tahap persiapan/build; PATH global tidak diubah. Telethon, hachoir, cryptg, dan click sudah menjadi dependency `telegram-upload`.
 
@@ -68,14 +67,12 @@ Pada Ubuntu 24.04 amd64 dengan disk cukup:
 
 ```bash
 ./scripts/install-deps.sh
-AOSP_DIR="$HOME/bi/aosp" ./setup_rom.sh
-cd "$HOME/bi/aosp"
-BB_API_KEY='<key-anda>' JOBS=2 ./build.sh
+AOSP_DIR="$HOME/bi/aosp" ./build.sh
 ```
 
 Sebaiknya inject `BB_API_KEY` lewat environment/secret manager, jangan tulis nilai asli di shell history.
 
-Setup hanya menerima directory source **kosong**, dan membutuhkan setidaknya **85 GiB kosong sebelum sync**. Runner standar tidak dijamin cukup; pilih runner/disk lebih besar jika pemeriksaan ini gagal. Cleanup tidak bisa menambah kapasitas fisik.
+`build.sh` hanya menerima directory source **kosong**, dan membutuhkan setidaknya **85 GiB kosong sebelum sync**. Runner standar tidak dijamin cukup; pilih runner/disk lebih besar jika pemeriksaan ini gagal. Cleanup tidak bisa menambah kapasitas fisik.
 
 `.repo` dipertahankan secara default untuk build lokal. CI memakai `REMOVE_REPO_METADATA=1` setelah menyimpan resolved manifest ke `reports/`. `scripts/debloat-runner.sh` menolak berjalan di luar disposable GitHub-hosted runner; gunakan `--dry-run` untuk melihat rencananya. Script mempertahankan internals runner, Node, Python sistem, Docker, JDK 11/17; tidak memakai blanket `apt autoremove`.
 
@@ -83,20 +80,20 @@ Local manifests dipin ke `29ce28719d7c7bc2dd29008e4de49d28772a9341`: project inf
 
 Pruning khusus layout Android 11/RMX2185 hanya menangani payload tersisa: macOS dalam repo campuran (metadata build/license tetap dijaga), lima Clang lama, Rust 1.34.2, fixture Dexter, dan JAR Gradle berlebih. RBE, JDK tree 8/9/11 Linux, Clang wajib, CTS, ABI dumps, dan source inti dijaga. Layout tidak cocok → abort.
 
-Build/validasi target-files gagal → tidak menghapus intermediates atau memulai signing. Jika signing gagal setelah cleanup, pindahkan output signing parsial lalu ulang `./resign-ota.sh` dari root AOSP. **Jangan ulang `mka otatools`**: tools sudah dibuild, intermediates sudah dihapus.
+Build/validasi target-files gagal → tidak menghapus intermediates atau memulai signing. Jika signing gagal setelah cleanup, pindahkan output signing parsial lalu ulang `./resign-ota.sh` dari root AOSP. **Jangan ulang `./build.sh` atau `mka otatools`**: entry point membutuhkan source kosong, tools sudah dibuild, dan intermediates sudah dihapus.
 
 ## Batas keamanan dan reproducibility
 
 - Default signing keys berasal dari repo publik `bimuafaq/keys`, hanya untuk eksperimen; `releasekey` pada eksperimen upstream menunjuk `testkey`. **Bukan private production keys.** Ganti sebelum distribusi serius; jangan commit/upload private keys.
 - CRC, keberadaan metadata, dan SHA-256 bukan verifikasi signature atau jaminan ROM aman diboot/flash. Tidak ada tes perangkat otomatis.
-- Local manifests dan vendor extra dipin ke commit; WebView `master`, keys `HEAD`, dan beberapa branch project masih bergerak. Reclient dan dua `.deb` legacy dicek SHA-256. Build belum hermetic/reproducible.
+- Local manifests dan vendor extra dipin ke commit; WebView `master`, keys `HEAD`, dan beberapa branch project masih bergerak. Reclient tidak dicek SHA-256; dua `.deb` legacy tetap dicek. Build belum hermetic/reproducible.
 - Actions memakai version tags, bukan commit SHA. Pin SHA jika membutuhkan kontrol supply-chain lebih ketat.
 
 ## Cek lokal tanpa build
 
 ```bash
-for script in setup_rom.sh scripts/*.sh; do bash -n "$script"; done
-shellcheck setup_rom.sh scripts/*.sh
+for script in build.sh scripts/*.sh; do bash -n "$script"; done
+shellcheck build.sh scripts/*.sh
 python3 -m unittest discover -s tests -v
 
 # Opsional, jika actionlint terpasang:

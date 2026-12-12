@@ -67,13 +67,6 @@ def prune(root, apply=False, report=None):
         if not (root / name).is_dir():
             raise ValueError('Required toolchain missing: ' + name)
     rbe = root / 'prebuilts/remoteexecution-client'
-    check_path(rbe)
-    rbe_before = {str(p.relative_to(rbe)): (p.lstat().st_size, p.lstat().st_mtime_ns)
-                  for p in files(rbe)}
-    if not all((rbe / v / 'rewrapper').is_file() for v in ('live', 'latest')):
-        raise ValueError('RBE live/latest missing')
-
-    wrapper_hashes = {v: sha(rbe / v / 'rewrapper') for v in ('live', 'latest')}
     gradle = root / 'prebuilts/gradle-plugin'
     jars = re.findall(r'"([^"\n]+\.jar)"', (gradle / 'Android.bp').read_text())
     if len(jars) != 12:
@@ -121,8 +114,7 @@ def prune(root, apply=False, report=None):
     result = {'apply': apply, 'root': str(root),
               'whole_directories': [str(p.relative_to(root)) for p in whole],
               'selective_roots': [str(p.relative_to(root)) for p in selective],
-              'selective_files': len(remove), 'retained_gradle_hashes': hashes,
-              'rbe_files_retained': len(rbe_before), 'rbe_wrapper_hashes': wrapper_hashes}
+              'selective_files': len(remove), 'retained_gradle_hashes': hashes}
     print(json.dumps(result, indent=2))
     if apply:
         for p in remove:
@@ -141,11 +133,6 @@ def prune(root, apply=False, report=None):
         for name, expected in hashes.items():
             if sha(root / name) != expected:
                 raise RuntimeError('Required Gradle file changed: ' + name)
-        after = {str(p.relative_to(rbe)): (p.lstat().st_size, p.lstat().st_mtime_ns)
-                 for p in files(rbe)}
-        if after != rbe_before or any(sha(rbe / v / 'rewrapper') != digest
-                                      for v, digest in wrapper_hashes.items()):
-            raise RuntimeError('RBE changed')
         if not all((root / name).is_dir() for name in protected):
             raise RuntimeError('Required toolchain changed')
     if report:
