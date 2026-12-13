@@ -1,38 +1,6 @@
 #!/usr/bin/env bash
 set -e
 
-tg_update() {
-    [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ] || return 0
-    if [ -z "$TG_MSG_ID" ]; then
-        TG_MSG_ID=$(curl -s -X POST "https://api.telegram.org/bot$TG_TOKEN/sendMessage" \
-            --data-urlencode "chat_id=$TG_CHAT" \
-            --data-urlencode "text=$1" \
-            | grep -o '"message_id":[0-9]*' | head -n1 | cut -d: -f2)
-    else
-        curl -s -o /dev/null -X POST "https://api.telegram.org/bot$TG_TOKEN/editMessageText" \
-            --data-urlencode "chat_id=$TG_CHAT" \
-            --data-urlencode "message_id=$TG_MSG_ID" \
-            --data-urlencode "text=$1"
-    fi
-}
-
-monitor() {
-    local pid=$1 log=$2 start cpu ram disk prog
-    start=$(date +%s)
-    while kill -0 "$pid" 2>/dev/null; do
-        cpu=$(top -bn1 | awk '/Cpu\(s\)/ {printf "%.0f%%", 100 - $8}')
-        ram=$(free -h | awk '/^Mem:/ {print $3 " / " $2}')
-        disk=$(df -h "$OUT" | awk 'NR==2 {print $4 " free (" $5 " used)"}')
-        prog=$(grep -oE '\[[ 0-9]+% [0-9]+/[0-9]+\]' "$log" | tail -n1)
-        tg_update "Build $(date +%H:%M:%S) ($(( ($(date +%s) - start) / 60 ))m)
-CPU: $cpu
-RAM: $ram
-Disk: $disk
-Progress: ${prog:-no progress yet}"
-        sleep 15
-    done
-}
-
 do_sync() {  
     repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --depth=1 --no-clone-bundle
     git clone --depth=1 -b lineage-18.1 https://github.com/bimuafaq/local_manifests .repo/local_manifests
