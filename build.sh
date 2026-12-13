@@ -47,7 +47,7 @@ monitor() {
         ram=$(free -h | awk '/^Mem:/ {print $3 " / " $2}')
         disk=$(df -h "$OUT" | awk 'NR==2 {print $4 " free (" $5 " used)"}')
         prog=$(grep -oE '\[[ 0-9]+% [0-9]+/[0-9]+\]' "$log" | tail -n1)
-        tg_update "Build $(hostname) $(date +%H:%M:%S) ($(( ($(date +%s) - start) / 60 ))m)
+        tg_update "Build $(date +%H:%M:%S) ($(( ($(date +%s) - start) / 60 ))m)
 CPU: $cpu
 RAM: $ram
 Disk: $disk
