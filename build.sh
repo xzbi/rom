@@ -38,14 +38,6 @@ do_build() {
     resign_ota
 }
 
-do_upload() {
-    printf '%s' "$TG_CONF" | base64 --decode > config.zip
-    python3 -m pip install gdown telegram-upload telethon hachoir cryptg click
-    mkdir -p ~/.config && unzip -oq config.zip -d ~/.config
-    cd out/target/product/RMX2185
-    telegram-upload --to "$TG_CHAT_ID" lineage-*.zip
-}
-
 case "${1:-}" in
     sync) do_sync ;;
     build) do_build ;;
