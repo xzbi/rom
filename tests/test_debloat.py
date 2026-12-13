@@ -6,6 +6,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DebloatTests(unittest.TestCase):
+    def test_dry_run_reports_docker_image_prune(self):
+        result = subprocess.run(
+            ['bash', str(ROOT / 'debloat-runner.sh'), '--dry-run'],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        self.assertIn('Would prune unused Docker images.', result.stdout)
+
     def test_node_payloads_are_removed_without_touching_runner_runtimes(self):
         result = subprocess.run(
             ['bash', str(ROOT / 'debloat-runner.sh'), '--dry-run'],

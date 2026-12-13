@@ -63,6 +63,7 @@ if (( DRY_RUN )); then
         printf 'Would purge: %s\n' "${packages[@]}"
     fi
     echo 'Would clean APT cache (no autoremove).'
+    echo 'Would prune unused Docker images.'
     exit 0
 fi
 sudo rm -rf -- "${paths[@]}"
@@ -87,5 +88,8 @@ if (( ${#packages[@]} )); then
 fi
 
 sudo apt-get clean
+if command -v docker >/dev/null 2>&1; then
+    docker image prune --all --force || echo 'Docker image prune failed; continuing.' >&2
+fi
 printf '\nDisk after cleanup:\n'
 df -h /
