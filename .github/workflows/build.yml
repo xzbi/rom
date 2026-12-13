@@ -73,11 +73,41 @@ jobs:
           else
             echo 'error.log not found; see the build step output.'
           fi
- 
-      - name: Upload
-        if: ${{ success() }}
-        working-directory: rom
-        env:
-          TG_CONF: ${{ secrets.TELEGRAM_UPLOAD_CONF }}
-          TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: ./build.sh upload
+
+    - name: Tag release       
+      run: echo "TAG=$(date +%Y%m%d)" >> $GITHUB_ENV
+
+    - name: Upload to GitHub Release
+      if: ${{ success() }}
+      uses: softprops/action-gh-release@v3
+      with:
+        files: rom/**/lineage-*.zip
+        tag_name: ${{ env.TAG }}
+        name: ${{ env.TAG }}
+        repository: ${{ github.repository }}
+        token: ${{ secrets.PAT }}
+
+  upload:
+    needs: build
+    if: ${{ success() }}
+    runs-on: ubuntu-22.04
+    env:
+      TG_CONF: ${{ secrets.TELEGRAM_UPLOAD_CONF }}
+      TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      GH_TOKEN: ${{ secrets.PAT }}
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Install dependencies and setup
+      run: |
+        sudo apt update && sudo apt install -y wget python3-pip p7zip-full libssl-dev default-jre openssl
+        sudo python3 -m pip install --upgrade pip
+        sudo python3 -m pip install telegram-upload Telethon hachoir cryptg click
+        echo "$TG_CONF" | base64 -d > config.zip
+        unzip -o config.zip -d ~/.config/ && rm config.zip
+
+    - name: Download and upload to Telegram
+      run: |
+        gh release download "$(date +%Y%m%d)" -R ${{ github.repository }} -D . -p "*.zip"
+        ls -la ./*.zip
