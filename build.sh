@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 
-set -euo pipefail
-OUT="$PWD/out/target/product/RMX2185"
+set -e
 
 do_sync() {  
     git config --global user.name user
@@ -27,11 +26,9 @@ do_sync() {
 }
 
 do_build() {
-    set +u
     source build/envsetup.sh
     breakfast RMX2185 user
     m target-files-package otatools -j4 2>&1 | tee "build-target-files-$(date +%Y%m%d-%H%M%S).log"
-    set -u
 
     shopt -s nullglob
     inputs=("$OUT"/obj/PACKAGING/target_files_intermediates/*-target_files-*.zip)
@@ -44,9 +41,7 @@ do_build() {
     sha256sum "${inputs[0]}" > "${inputs[0]}.sha256"
     sha256sum -c "${inputs[0]}.sha256"
     df -h .
-}
 
-do_signed() {
     export PATH="$PWD/out/host/linux-x86/bin:$PATH"
     SIGNED_TARGET="$OUT/signed-target_files.zip"
     SIGNED_OTA="$OUT/lineage-18.1-$(date +%Y%m%d)-UNOFFICIAL-RMX2185-signed.zip"
@@ -65,7 +60,7 @@ do_signed() {
 }
 
 do_upload() {
-    cd "$OUT"
+    cd out/target/product/RMX2185
     printf '%s' "$TG_CONF" | base64 --decode > config.zip
     python3 -m pip install gdown telegram-upload telethon hachoir cryptg click
     mkdir -p ~/.config && unzip -oq config.zip -d ~/.config
@@ -75,7 +70,6 @@ do_upload() {
 case "${1:-}" in
     sync) do_sync ;;
     build) do_build ;;
-    signed) do_signed ;;
     upload) do_upload ;;
     *)
         echo "Usage: $0 {sync|build|signed|upload}" >&2
