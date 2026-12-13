@@ -13,12 +13,19 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Notify build start
+        run: /usr/bin/python3 notify.py start
+
       - name: Install dependencies
         run: |
+          /usr/bin/python3 notify.py run Dependencies -- bash -eo pipefail -c '
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
             bc bison build-essential ca-certificates ccache curl erofs-utils flex \
@@ -32,9 +39,10 @@ jobs:
           sudo wget -q https://storage.googleapis.com/git-repo-downloads/repo -O /usr/local/bin/repo
           sudo chmod a+x /usr/local/bin/repo
           sudo apt-get clean
+          '
 
       - name: Free disk
-        run: ./debloat-runner.sh
+        run: /usr/bin/python3 notify.py run Cleanup -- ./debloat-runner.sh
 
       - name: Check out private signing keys
         uses: actions/checkout@v7
@@ -48,14 +56,14 @@ jobs:
       - name: Sync source
         run: |
           cp build.sh prune-source.py rom/
-          cd rom && ./build.sh sync
+          cd rom && /usr/bin/python3 ../notify.py run Sync -- ./build.sh sync
 
       - name: Build target-files and otatools
         id: build_rom
         working-directory: rom
         env:
           BB_API_KEY: ${{ secrets.BB_API_KEY }}
-        run: ./build.sh build
+        run: /usr/bin/python3 ../notify.py run Build -- ./build.sh build
 
       - name: Show build error log
         if: ${{ failure() && steps.build_rom.outcome == 'failure' }}
@@ -69,7 +77,7 @@ jobs:
 
       - name: Sign target-files and generate OTA
         working-directory: rom
-        run: ./build.sh signed
+        run: /usr/bin/python3 ../notify.py run Signing -- ./build.sh signed
  
       - name: Upload to Telegram
         if: ${{ success() }}
@@ -77,4 +85,8 @@ jobs:
         env:
           TG_CONF: ${{ secrets.TELEGRAM_UPLOAD_CONF }}
           TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: ./build.sh upload
+        run: /usr/bin/python3 ../notify.py run Upload -- ./build.sh upload
+
+      - name: Notify final status
+        if: ${{ always() }}
+        run: /usr/bin/python3 notify.py finish "${{ job.status }}"
