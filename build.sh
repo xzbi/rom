@@ -30,9 +30,9 @@ do_build() {
     set +u
     source build/envsetup.sh
     breakfast RMX2185 user
-    m target-files-package -j4 2>&1 | tee "build-target-files-$(date +%Y%m%d-%H%M%S).log"
+    m target-files-package otatools -j4 2>&1 | tee "build-target-files-$(date +%Y%m%d-%H%M%S).log"
     set -u
-   
+
     shopt -s nullglob
     inputs=("$OUT"/obj/PACKAGING/target_files_intermediates/*-target_files-*.zip)
     (( ${#inputs[@]} == 1 )) || { echo 'Expected one target-files ZIP.' >&2; exit 1; }
@@ -42,9 +42,8 @@ do_build() {
         unzip -Z1 "${inputs[0]}" "$file" >/dev/null
     done
     sha256sum "${inputs[0]}" > "${inputs[0]}.sha256"
-    rm -rf "$OUT/symbols" "$PWD/out/soong/.intermediates"
     sha256sum -c "${inputs[0]}.sha256"
-    m otatools && df -h .
+    df -h .
 }
 
 do_signed() {
