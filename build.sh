@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 set -euo pipefail
-OUT="$PWD/rom/out/target/product/RMX2185"
+OUT="$PWD/out/target/product/RMX2185"
 
 do_sync() {  
     git config --global user.name user
@@ -9,8 +9,8 @@ do_sync() {
     git config --global color.ui false
 
     repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --depth=1 --no-clone-bundle
-    git clone --depth=1 https://github.com/bimuafaq/local_manifests .repo/local_manifests
-    
+    git clone --depth=1 -b lineage-18.1 https://github.com/bimuafaq/local_manifests .repo/local_manifests
+
     repo sync -c -j4 --no-clone-bundle --no-tags --optimized-fetch
     .repo/local_manifests/patches/patches_apply.sh
 
@@ -52,18 +52,18 @@ PY
 }
 
 do_signed() {
-    export PATH=$PWD/out/host/linux-x86/bin:$PATH
+    export PATH="$PWD/out/host/linux-x86/bin:$PATH"
     SIGNED_TARGET="$OUT/signed-target_files.zip"
     SIGNED_OTA="$OUT/lineage-18.1-$(date +%Y%m%d)-UNOFFICIAL-RMX2185-signed.zip"
 
     sign_target_files_apks -o -d vendor/lineage-priv/keys \
-     $OUT/obj/PACKAGING/target_files_intermediates/*-target_files-*.zip \
-     $SIGNED_TARGET
+        "$OUT"/obj/PACKAGING/target_files_intermediates/*-target_files-*.zip \
+        "$SIGNED_TARGET"
     ota_from_target_files -k vendor/lineage-priv/keys/releasekey \
-     $OUT/signed-target_files.zip \
-     $SIGNED_OTA
+        "$SIGNED_TARGET" \
+        "$SIGNED_OTA"
 
-     python3 - "$SIGNED_OTA" <<'PY'
+    python3 - "$SIGNED_OTA" <<'PY'
 import sys
 import zipfile
 with zipfile.ZipFile(sys.argv[1]) as archive:
@@ -71,13 +71,12 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
         raise SystemExit('OTA incomplete or corrupt')
 print('OTA CRC and metadata: OK (not signature verification).')
 PY
-        (cd "$OUT" && sha256sum "$(basename "$SIGNED_OTA")") > "$SIGNED_OTA.sha256"
-        echo "Selesai: $SIGNED_OTA"
-    } 2>&1 | tee "signed-ota-$(date +%Y%m%d-%H%M%S).log"
+    (cd "$OUT" && sha256sum "$(basename "$SIGNED_OTA")") > "$SIGNED_OTA.sha256"
+    echo "Selesai: $SIGNED_OTA"
 }
 
-do_upload() 
-    cd $OUT
+do_upload() {
+    cd "$OUT"
     printf '%s' "$TG_CONF" | base64 --decode > config.zip
     python3 -m pip install gdown telegram-upload telethon hachoir cryptg click
     mkdir -p ~/.config && unzip -oq config.zip -d ~/.config

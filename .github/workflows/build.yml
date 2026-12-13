@@ -21,17 +21,17 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-    bc bison build-essential ca-certificates ccache curl erofs-utils flex \
-    g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick kmod \
-    protobuf-compiler python3 python-is-python3 python3-protobuf \
-    lib32readline-dev lib32z1-dev libdw-dev libelf-dev libgnutls28-dev \
-    libsdl1.2-dev libssl-dev libxml2 libxml2-utils lz4 lzop pngcrush \
-    rsync schedtool squashfs-tools unzip wget xsltproc xxd zip zlib1g-dev
-    wget https://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libtinfo5_6.3-2_amd64.deb && sudo dpkg -i libtinfo5_6.3-2_amd64.deb && rm -f libtinfo5_6.3-2_amd64.deb
-    wget https://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libncurses5_6.3-2_amd64.deb && sudo dpkg -i libncurses5_6.3-2_amd64.deb && rm -f libncurses5_6.3-2_amd64.deb
-        sudo wget -q https://storage.googleapis.com/git-repo-downloads/repo -O /usr/local/bin/repo
-        sudo chmod a+x /usr/local/bin/repo
-        sudo apt-get clean
+            bc bison build-essential ca-certificates ccache curl erofs-utils flex \
+            g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick kmod \
+            protobuf-compiler python3 python-is-python3 python3-protobuf \
+            lib32readline-dev lib32z1-dev libdw-dev libelf-dev libgnutls28-dev \
+            libsdl1.2-dev libssl-dev libxml2 libxml2-utils lz4 lzop pngcrush \
+            rsync schedtool squashfs-tools unzip wget xsltproc xxd zip zlib1g-dev
+          wget https://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libtinfo5_6.3-2_amd64.deb && sudo dpkg -i libtinfo5_6.3-2_amd64.deb && rm -f libtinfo5_6.3-2_amd64.deb
+          wget https://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libncurses5_6.3-2_amd64.deb && sudo dpkg -i libncurses5_6.3-2_amd64.deb && rm -f libncurses5_6.3-2_amd64.deb
+          sudo wget -q https://storage.googleapis.com/git-repo-downloads/repo -O /usr/local/bin/repo
+          sudo chmod a+x /usr/local/bin/repo
+          sudo apt-get clean
 
       - name: Free disk
         run: ./debloat-runner.sh
@@ -47,15 +47,15 @@ jobs:
 
       - name: Sync source
         run: |
-          cp build.sh rom
-          cd rom && build.sh sync
+          cp build.sh prune-source.py rom/
+          cd rom && ./build.sh sync
 
       - name: Build target-files and otatools
         id: build_rom
         working-directory: rom
         env:
           BB_API_KEY: ${{ secrets.BB_API_KEY }}
-        run: build.sh build
+        run: ./build.sh build
 
       - name: Show build error log
         if: ${{ failure() && steps.build_rom.outcome == 'failure' }}
@@ -69,7 +69,7 @@ jobs:
 
       - name: Sign target-files and generate OTA
         working-directory: rom
-        run: build.sh signed
+        run: ./build.sh signed
  
       - name: Upload to Telegram
         if: ${{ success() }}
