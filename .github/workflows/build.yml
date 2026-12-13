@@ -6,10 +6,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: rom-build-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -23,14 +19,10 @@ jobs:
       - name: Set Swap Space
         uses: pierotofy/set-swap-space@master
         with:
-          swap-size-gb: 1
-
-      - name: Notify build start
-        run: /usr/bin/python3 notify.py start
+          swap-size-gb: 0
 
       - name: Install dependencies
         run: |
-          /usr/bin/python3 notify.py run Dependencies -- bash -eo pipefail -c '
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
             bc bison build-essential ca-certificates ccache curl erofs-utils flex \
@@ -44,12 +36,11 @@ jobs:
           sudo wget -q https://storage.googleapis.com/git-repo-downloads/repo -O /usr/local/bin/repo
           sudo chmod a+x /usr/local/bin/repo
           sudo apt-get clean
-          '
 
       - name: Free disk
-        run: /usr/bin/python3 notify.py run Cleanup -- ./debloat-runner.sh
+        run: ./debloat-runner.sh
 
-      - name: Check out private signing keys
+      - name: Keys Sign
         uses: actions/checkout@v7
         with:
           repository: bimuafaq/keys
@@ -58,17 +49,17 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
-      - name: Sync source
+      - name: Sync
         run: |
           cp build.sh prune-source.py rom/
-          cd rom && /usr/bin/python3 ../notify.py run Sync -- ./build.sh sync
+          cd rom && ./build.sh sync
 
-      - name: Build target-files and otatools
+      - name: Build
         id: build_rom
         working-directory: rom
         env:
           BB_API_KEY: ${{ secrets.BB_API_KEY }}
-        run: /usr/bin/python3 ../notify.py run Build -- ./build.sh build
+        run: ./build.sh build
 
       - name: Show build error log
         if: ${{ failure() && steps.build_rom.outcome == 'failure' }}
@@ -79,19 +70,11 @@ jobs:
           else
             echo 'error.log not found; see the build step output.'
           fi
-
-      - name: Sign target-files and generate OTA
-        working-directory: rom
-        run: /usr/bin/python3 ../notify.py run Signing -- ./build.sh signed
  
-      - name: Upload to Telegram
+      - name: Upload
         if: ${{ success() }}
         working-directory: rom
         env:
           TG_CONF: ${{ secrets.TELEGRAM_UPLOAD_CONF }}
           TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: /usr/bin/python3 ../notify.py run Upload -- ./build.sh upload
-
-      - name: Notify final status
-        if: ${{ always() }}
-        run: /usr/bin/python3 notify.py finish "${{ job.status }}"
+        run: ./build.sh upload
