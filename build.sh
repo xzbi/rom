@@ -19,7 +19,7 @@ do_sync() {
 
     git clone --depth=1 -b master https://github.com/bimuafaq/android_vendor_extra vendor/extra
 
-    rm -rf prebuilts/remoteexecution-client/{latest,live}
+    mkdir -p prebuilts/remoteexecution-client
     wget -qO- https://github.com/bimuafaq/android_vendor_extra/releases/download/reclient/reclient.tar.gz | tar -xz -C prebuilts/remoteexecution-client/
     python3 prune-source.py --apply --root "$PWD" --report prune.json
     rm -rf .repo
