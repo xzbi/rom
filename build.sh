@@ -27,9 +27,11 @@ do_sync() {
 }
 
 do_build() {
+    set +u
     source build/envsetup.sh
     breakfast RMX2185 user
     m target-files-package otatools -j4 2>&1 | tee "build-target-files-$(date +%Y%m%d-%H%M%S).log"
+    set -u
    
     shopt -s nullglob
     inputs=("$OUT"/obj/PACKAGING/target_files_intermediates/*-target_files-*.zip)
