@@ -30,7 +30,7 @@ do_build() {
     set +u
     source build/envsetup.sh
     breakfast RMX2185 user
-    m target-files-package otatools -j4 2>&1 | tee "build-target-files-$(date +%Y%m%d-%H%M%S).log"
+    m target-files-package -j4 2>&1 | tee "build-target-files-$(date +%Y%m%d-%H%M%S).log"
     set -u
    
     shopt -s nullglob
@@ -44,7 +44,7 @@ do_build() {
     sha256sum "${inputs[0]}" > "${inputs[0]}.sha256"
     rm -rf "$OUT/symbols" "$PWD/out/soong/.intermediates"
     sha256sum -c "${inputs[0]}.sha256"
-    df -h .
+    m otatools && df -h .
 }
 
 do_signed() {
