@@ -111,3 +111,4 @@ jobs:
       run: |
         gh release download "$(date +%Y%m%d)" -R ${{ github.repository }} -D . -p "*.zip"
         ls -la ./*.zip
+        telegram-upload --to "$TG_CHAT_ID" *.zip
