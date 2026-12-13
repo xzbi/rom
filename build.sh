@@ -34,7 +34,9 @@ resign_ota() {
 do_build() {
     source build/envsetup.sh
     breakfast RMX2185 user
-    m target-files-package otatools -j4 && resign_ota
+    m target-files-package otatools -j4 && \
+    rm -rf out/soong/.intermediates && \
+    resign_ota
 }
 
 do_upload() {
