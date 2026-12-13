@@ -74,18 +74,18 @@ jobs:
             echo 'error.log not found; see the build step output.'
           fi
 
-    - name: Tag release       
-      run: echo "TAG=$(date +%Y%m%d)" >> $GITHUB_ENV
+      - name: Tag release       
+        run: echo "TAG=$(date +%Y%m%d)" >> $GITHUB_ENV
 
-    - name: Upload to GitHub Release
-      if: ${{ success() }}
-      uses: softprops/action-gh-release@v3
-      with:
-        files: rom/**/lineage-*.zip
-        tag_name: ${{ env.TAG }}
-        name: ${{ env.TAG }}
-        repository: ${{ github.repository }}
-        token: ${{ secrets.PAT }}
+      - name: Upload to GitHub Release
+        if: ${{ success() }}
+        uses: softprops/action-gh-release@v3
+        with:
+          files: rom/**/lineage-*.zip
+          tag_name: ${{ env.TAG }}
+          name: ${{ env.TAG }}
+          repository: ${{ github.repository }}
+          token: ${{ secrets.PAT }}
 
   upload:
     needs: build
