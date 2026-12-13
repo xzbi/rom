@@ -13,12 +13,14 @@ esac
 printf '\nDisk before cleanup:\n'
 df -h /
 
-# Do not remove runner internals, Node, system Python or Docker.
+# Do not remove runner internals, system Python or Docker.
 paths=(
     /usr/local/lib/android/sdk
     /usr/local/share/chromium /usr/local/share/vcpkg
     /usr/local/share/chromedriver-linux64 /usr/local/share/edge_driver
     /usr/local/share/gecko_driver
+    /usr/local/bin/node /usr/local/include/node /usr/local/lib/node_modules
+    /usr/local/n /opt/hostedtoolcache/node
     /usr/local/.ghcup /usr/local/julia* /usr/local/aws-cli
     /usr/local/aws-sam-cli /usr/local/sqlpackage
     /usr/share/dotnet /usr/share/swift /usr/share/miniconda /usr/share/sbt
