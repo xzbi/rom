@@ -100,6 +100,32 @@ class NotifyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'TELEGRAM_BOT_TOKEN': 'test', 'TELEGRAM_CHAT_ID': '1'}), patch.object(self.notify, 'ROOT', Path(directory)), patch.object(self.notify.urllib.request, 'urlopen', side_effect=OSError('offline')):
             self.assertEqual(self.notify.main(['run', 'Test', '--', sys.executable, '-c', 'raise SystemExit(9)']), 9)
 
+    def test_total_and_stage_elapsed_are_separate(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(self.notify, 'ROOT', Path(directory)), patch.dict(os.environ, {'TELEGRAM_BOT_TOKEN': 'test', 'TELEGRAM_CHAT_ID': '123'}), patch.object(self.notify.time, 'time', return_value=2078), patch.object(self.notify, 'api', return_value=None) as api:
+            self.notify.update({'started': 0, 'stage_started': 780, 'stage': 'Build', 'message_id': 42}, 'Running')
+            text = api.call_args.args[1]['text']
+            self.assertIn('Total elapsed: 00:34:38', text)
+            self.assertIn('Stage elapsed: 00:21:38', text)
+
+    def test_stage_timer_resets_without_resetting_total(self):
+        updates = []
+
+        def capture(state, status):
+            updates.append(dict(state))
+            self.notify.save_state(state)
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(self.notify, 'ROOT', Path(directory)), patch.object(self.notify, 'update', side_effect=capture):
+            with patch.object(self.notify.time, 'time', return_value=100):
+                self.assertEqual(self.notify.main(['start']), 0)
+            self.assertEqual(updates[-1].get('stage_started'), 100)
+            for stage, started in (('Build', 880), ('Signing', 2200)):
+                with patch.object(self.notify.time, 'time', return_value=started):
+                    self.assertEqual(self.notify.main(['run', stage, '--', sys.executable, '-c', 'pass']), 0)
+                self.assertEqual(updates[-1]['started'], 100)
+                self.assertEqual(updates[-1].get('stage_started'), started)
+            self.assertEqual(self.notify.main(['finish', 'success']), 0)
+            self.assertEqual(updates[-1]['stage_started'], 2200)
+
     def test_log_attachment_is_bounded_and_redacted(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'BB_API_KEY': 'secret-log-value'}):
             path = Path(directory) / 'error.log'

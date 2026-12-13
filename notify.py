@@ -90,9 +90,11 @@ def update(state, status):
     if not os.environ.get('TELEGRAM_BOT_TOKEN') or not os.environ.get('TELEGRAM_CHAT_ID'):
         return
     try:
-        elapsed = max(0, int(time.time() - state['started']))
+        now = time.time()
+        elapsed = max(0, int(now - state['started']))
+        stage_elapsed = max(0, int(now - state.get('stage_started', state['started'])))
         link = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}"
-        text = redact(f"RMX2185 | LineageOS 18.1\n{status}: {state['stage']}\nBranch: {os.environ.get('GITHUB_REF_NAME', 'local')}\nElapsed: {elapsed // 3600:02d}:{elapsed // 60 % 60:02d}:{elapsed % 60:02d}\n{resources()}\n{link}")
+        text = redact(f"RMX2185 | LineageOS 18.1\n{status}: {state['stage']}\nBranch: {os.environ.get('GITHUB_REF_NAME', 'local')}\nTotal elapsed: {elapsed // 3600:02d}:{elapsed // 60 % 60:02d}:{elapsed % 60:02d}\nStage elapsed: {stage_elapsed // 3600:02d}:{stage_elapsed // 60 % 60:02d}:{stage_elapsed % 60:02d}\n{resources()}\n{link}")
         if state['stage'] == 'Build' and state.get('compile'):
             text = text.replace('\nBranch:', f"\nCompile: {state['compile']}\nBranch:", 1)
         if state.get('message_id'):
@@ -117,6 +119,7 @@ def main(argv=None):
         state = {'started': time.time(), 'stage': 'Preparing'}
     if args.action == 'start':
         state = {'started': time.time(), 'stage': 'Preparing'}
+        state['stage_started'] = state['started']
         update(state, 'Started')
         return 0
     if args.action == 'finish':
@@ -127,6 +130,7 @@ def main(argv=None):
         parser.error('run requires STAGE -- COMMAND [ARGS...]')
     stage, command = args.args[0], args.args[2:]
     state['stage'] = stage
+    state['stage_started'] = time.time()
     state.pop('compile', None)
     update(state, 'Running')
     stop = threading.Event()

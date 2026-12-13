@@ -9,6 +9,8 @@ Start the bot in a private chat first, or add it to the destination group/channe
 
 The workflow starts one status message and edits it for Dependencies, Cleanup, Sync, Build, Signing and Upload. CPU usage, RAM usage and disk usage/free space update every 60 seconds while a wrapped command is running. During Build, the latest Ninja status such as `Compile: [ 66% 63466/95058]` is read from command output and included in those updates, and on build completion/failure. It is not estimated from elapsed time or forced to 100%; no percentage is shown until Ninja prints one. Compile progress is cleared when the next stage starts. The final step reports success, failure or cancellation when GitHub can still execute it.
 
+`Total elapsed` counts from the initial start notification. `Stage elapsed` counts from the start of the current wrapped stage and resets for each new stage; the final status keeps the last stage's timer.
+
 The notifier uses only Python's standard library and Linux `/proc`. It runs with `/usr/bin/python3`, outside the Android source directory, so cleanup of cached Python toolchains does not remove its interpreter.
 
 On a command failure, it sends the stage log and, for Build, `out/error.log` when present. Logs larger than 45 MiB are trimmed to their last 45 MiB for upload. Local stage logs are under `notify-logs/`; message state is `.notify-state.json`. Both are ignored by Git. Known secret environment values and bot-token patterns are redacted before logging or sending, but this is not a guarantee against secrets printed in encoded/split forms. Do not enable shell tracing around credentials or print signing keys.
