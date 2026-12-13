@@ -24,8 +24,6 @@ do_sync() {
     df -h .
 }
 
-TG_MSG_ID=
-
 tg_update() {
     [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ] || return 0
     if [ -z "$TG_MSG_ID" ]; then
@@ -53,7 +51,7 @@ monitor() {
 CPU: $cpu
 RAM: $ram
 Disk: $disk
-Ninja: ${prog:-no progress yet}"
+Progress: ${prog:-no progress yet}"
         sleep "${MONITOR_INTERVAL:-60}"
     done
 }
@@ -61,9 +59,7 @@ Ninja: ${prog:-no progress yet}"
 do_build() {
     local stamp log zip signed ota build_pid mon_pid status
 
-    TG_TOKEN=${TG_TOKEN:-}
-    TG_CHAT=${TG_CHAT:-}
-    TG_MSG_ID=
+
     stamp=$(date +%Y%m%d-%H%M%S)
     log="build-target-files-$stamp.log"
 
@@ -79,7 +75,7 @@ do_build() {
     kill "$mon_pid" 2>/dev/null
     wait "$mon_pid" 2>/dev/null
     tg_update "Build selesai: status $status ($(date +%H:%M:%S))"
-    [ "$status" -eq 0 ] || { echo "Build gagal, cek $log" >&2; return "$status"; }
+    [ "$status" -eq 0 ] || { echo "Buildfail, cek $log" >&2; return "$status"; }
 
     set -- "$OUT"/obj/PACKAGING/target_files_intermediates/*-target_files-*.zip
     [ $# -eq 1 ] && [ -f "$1" ] || { echo 'Expected one target-files ZIP.' >&2; return 1; }
