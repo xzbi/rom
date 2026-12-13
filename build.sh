@@ -35,16 +35,10 @@ do_build() {
     inputs=("$OUT"/obj/PACKAGING/target_files_intermediates/*-target_files-*.zip)
     (( ${#inputs[@]} == 1 )) || { echo 'Expected one target-files ZIP.' >&2; exit 1; }
 
-    python3 - "${inputs[0]}" <<'PY'
-import sys
-import zipfile
-with zipfile.ZipFile(sys.argv[1]) as archive:
-    required = {'META/misc_info.txt', 'META/apkcerts.txt', 'IMAGES/system.img',
-                'IMAGES/boot.img', 'IMAGES/recovery.img'}
-    if required.difference(archive.namelist()) or archive.testzip():
-        raise SystemExit('Target-files incomplete or corrupt; cleanup cancelled')
-print('Target-files validated.')
-PY
+    unzip -tq "${inputs[0]}"
+    for file in META/misc_info.txt META/apkcerts.txt IMAGES/system.img IMAGES/boot.img IMAGES/recovery.img; do
+        unzip -Z1 "${inputs[0]}" "$file" >/dev/null
+    done
     sha256sum "${inputs[0]}" > "${inputs[0]}.sha256"
     rm -rf "$OUT/symbols" "$PWD/out/soong/.intermediates"
     sha256sum -c "${inputs[0]}.sha256"
@@ -63,15 +57,9 @@ do_signed() {
         "$SIGNED_TARGET" \
         "$SIGNED_OTA"
 
-    python3 - "$SIGNED_OTA" <<'PY'
-import sys
-import zipfile
-with zipfile.ZipFile(sys.argv[1]) as archive:
-    if archive.testzip() or 'META-INF/com/android/metadata' not in archive.namelist():
-        raise SystemExit('OTA incomplete or corrupt')
-print('OTA CRC and metadata: OK (not signature verification).')
-PY
-    (cd "$OUT" && sha256sum "$(basename "$SIGNED_OTA")") > "$SIGNED_OTA.sha256"
+    unzip -tq "$SIGNED_OTA"
+    unzip -Z1 "$SIGNED_OTA" META-INF/com/android/metadata >/dev/null
+    (cd "$OUT" && sha256sum "${SIGNED_OTA##*/}") > "$SIGNED_OTA.sha256"
     echo "Selesai: $SIGNED_OTA"
 }
 
