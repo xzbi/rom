@@ -36,6 +36,9 @@ jobs:
           sudo wget -q https://storage.googleapis.com/git-repo-downloads/repo -O /usr/local/bin/repo
           sudo chmod a+x /usr/local/bin/repo
           sudo apt-get clean
+          git config --global user.name user
+          git config --global user.email user@aosp.com
+          git config --global color.ui false
 
       - name: Free disk
         run: ./debloat-runner.sh
