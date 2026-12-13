@@ -52,16 +52,21 @@ do_sync() {
     df -h .
 }
 
+resign_ota() {
+  mka otatools
+  export PATH=$PWD/out/host/linux-x86/bin:$PATH
+  sign_target_files_apks -o -d vendor/lineage-priv/keys \
+    $OUT/obj/PACKAGING/target_files_intermediates/*-target_files-*.zip \
+    $OUT/signed-target_files.zip
+  ota_from_target_files -k vendor/lineage-priv/keys/releasekey \
+    $OUT/signed-target_files.zip \
+    $OUT/lineage-18.1-$(date +%Y%m%d)-UNOFFICIAL-RMX2185-signed.zip
+}
+
 do_build() {
     source build/envsetup.sh
     breakfast RMX2185 user
-    m target-files-package otatools -j4
-
-    export PATH="$PWD/out/host/linux-x86/bin:$PATH"
-    sign_target_files_apks -o -d vendor/lineage-priv/keys "$zip" signed-target_files.zip
-    ota_from_target_files -k vendor/lineage-priv/keys/releasekey \
-     $PWD/signed-target_files.zip \
-     $PWD/lineage-18.1-$(date +%Y%m%d)-UNOFFICIAL-RMX2185-signed.zip
+    m target-files-package otatools -j4 && resign_ota
 }
 
 do_upload() {
