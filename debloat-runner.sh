@@ -13,7 +13,6 @@ esac
 printf '\nDisk before cleanup:\n'
 df -h /
 
-# Do not remove runner internals, system Python or Docker.
 paths=(
     /usr/local/lib/android/sdk
     /usr/local/share/chromium /usr/local/share/vcpkg
@@ -38,7 +37,6 @@ paths=(
     /opt/pipx/venvs/ansible-core
 )
 
-# Standalone binaries removed in the manual experiment; skip package-owned files.
 for name in minikube bicep pulumi pulumi-language-yaml pulumi-language-dotnet \
     pulumi-language-go pulumi-language-python pulumi-language-nodejs \
     pulumi-language-pcl pulumi-language-bun packer stack azcopy helm kind kustomize; do
@@ -68,7 +66,6 @@ if (( DRY_RUN )); then
 fi
 sudo rm -rf -- "${paths[@]}"
 
-# Unlink only launchers pointing into the deleted payloads, not arbitrary broken links.
 sudo python3 - "${paths[@]}" <<'PY'
 from pathlib import Path
 import sys
@@ -82,7 +79,6 @@ for directory in ('/usr/bin', '/usr/local/bin', '/opt/pipx_bin'):
             path.unlink()
 PY
 
-# Keep JDK 11/17 (and all package-managed system build libraries).
 if (( ${#packages[@]} )); then
     sudo env DEBIAN_FRONTEND=noninteractive apt-get purge -y "${packages[@]}"
 fi
