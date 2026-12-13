@@ -21,7 +21,6 @@ do_sync() {
 }
 
 resign_ota() {
-  mka otatools
   export PATH=$PWD/out/host/linux-x86/bin:$PATH
   sign_target_files_apks -o -d vendor/lineage-priv/keys \
     $OUT/obj/PACKAGING/target_files_intermediates/*-target_files-*.zip \
