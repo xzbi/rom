@@ -52,7 +52,7 @@ CPU: $cpu
 RAM: $ram
 Disk: $disk
 Progress: ${prog:-no progress yet}"
-        sleep "${MONITOR_INTERVAL:-60}"
+        sleep 15
     done
 }
 
