@@ -93,6 +93,8 @@ def update(state, status):
         elapsed = max(0, int(time.time() - state['started']))
         link = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}"
         text = redact(f"RMX2185 | LineageOS 18.1\n{status}: {state['stage']}\nBranch: {os.environ.get('GITHUB_REF_NAME', 'local')}\nElapsed: {elapsed // 3600:02d}:{elapsed // 60 % 60:02d}:{elapsed % 60:02d}\n{resources()}\n{link}")
+        if state['stage'] == 'Build' and state.get('compile'):
+            text = text.replace('\nBranch:', f"\nCompile: {state['compile']}\nBranch:", 1)
         if state.get('message_id'):
             api('editMessageText', {'message_id': state['message_id'], 'text': text, 'link_preview_options': {'is_disabled': True}})
         else:
@@ -125,6 +127,7 @@ def main(argv=None):
         parser.error('run requires STAGE -- COMMAND [ARGS...]')
     stage, command = args.args[0], args.args[2:]
     state['stage'] = stage
+    state.pop('compile', None)
     update(state, 'Running')
     stop = threading.Event()
 
@@ -168,6 +171,10 @@ def main(argv=None):
                     assert process.stdout is not None
                     for line in process.stdout:
                         line = redact(line)
+                        if stage == 'Build':
+                            progress = re.search(r'\[\s*\d+%\s+\d+/\d+\]', re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', line))
+                            if progress:
+                                state['compile'] = progress.group()
                         print(line, end='', flush=True)
                         if stream:
                             try:
@@ -196,6 +203,8 @@ def main(argv=None):
         thread.join(timeout=10)
     if interrupted:
         return 128 + interrupted
+    if not code and state.get('compile'):
+        update(state, 'Completed')
     if code:
         update(state, f'FAILED (exit {code})')
         if log and log.is_file():

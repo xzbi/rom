@@ -47,7 +47,7 @@ class NotifyTests(unittest.TestCase):
                     (Path(directory) / 'out').mkdir()
                     (Path(directory) / 'out/error.log').write_text('private-test-value')
                     with patch.object(self.notify, 'INTERVAL', 0.05), patch.object(self.notify.Path, 'cwd', return_value=Path(directory)):
-                        self.assertEqual(self.notify.main(['run', 'Build', '--', sys.executable, '-c', "import time; print('private-test-value'); time.sleep(0.5); raise SystemExit(7)"]), 7)
+                        self.assertEqual(self.notify.main(['run', 'Build', '--', sys.executable, '-c', "import time; print('private-test-value'); print('[ 66% 63466/95058]', flush=True); time.sleep(0.8); raise SystemExit(7)"]), 7)
                     self.assertEqual(self.notify.main(['finish', 'failure']), 0)
                     log = (Path(directory) / 'notify-logs/Build.log').read_text()
                     self.assertNotIn('private-test-value', log)
@@ -60,6 +60,9 @@ class NotifyTests(unittest.TestCase):
             documents = [body for path, body in requests if path.endswith('/sendDocument')]
             self.assertEqual(len(documents), 2)
             self.assertGreaterEqual(sum(path.endswith('/editMessageText') for path, _ in requests), 3)
+            edits = [json.loads(body)['text'] for path, body in requests if path.endswith('/editMessageText')]
+            self.assertTrue(any('Running: Build' in text and 'Compile: [ 66% 63466/95058]' in text for text in edits))
+            self.assertTrue(any('FAILED (exit 7)' in text and 'Compile: [ 66% 63466/95058]' in text for text in edits))
             self.assertNotIn(b'private-test-value', b''.join(body for _, body in requests))
             text = b''.join(body for _, body in requests).decode(errors='replace')
             for field in ('CPU', 'RAM', 'Disk', 'Build'):
@@ -72,6 +75,26 @@ class NotifyTests(unittest.TestCase):
     def test_missing_credentials_does_not_block_command(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'TELEGRAM_BOT_TOKEN': '', 'TELEGRAM_CHAT_ID': ''}), patch.object(self.notify, 'ROOT', Path(directory)):
             self.assertEqual(self.notify.main(['run', 'Test', '--', sys.executable, '-c', 'pass']), 0)
+
+    def test_compile_progress_uses_latest_ninja_output_and_resets_next_stage(self):
+        updates = []
+        def capture(state, status):
+            updates.append((dict(state), status))
+            self.notify.save_state(state)
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(self.notify, 'ROOT', Path(directory)), patch.object(self.notify, 'update', side_effect=capture):
+            output = '\x1b[32m[ 12% 120/1000]\x1b[0m first\r[ 66% 63466/95058] compile\nordinary output\n'
+            self.assertEqual(self.notify.main(['run', 'Build', '--', sys.executable, '-c', f'print({output!r})']), 0)
+            self.assertEqual(updates[-1][0].get('compile'), '[ 66% 63466/95058]')
+            self.assertEqual(self.notify.main(['run', 'Signing', '--', sys.executable, '-c', "print('[ 99% 99/100] unrelated')"]), 0)
+            self.assertNotIn('compile', updates[-1][0])
+
+    def test_compile_progress_is_in_telegram_message(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(self.notify, 'ROOT', Path(directory)), patch.dict(os.environ, {'TELEGRAM_BOT_TOKEN': 'test', 'TELEGRAM_CHAT_ID': '123'}), patch.object(self.notify, 'api', return_value=None) as api:
+            self.notify.update({'started': time.time(), 'stage': 'Build', 'message_id': 42, 'compile': '[ 66% 63466/95058]'}, 'Running')
+            self.assertEqual(api.call_args.args[0], 'editMessageText')
+            self.assertIn('Compile: [ 66% 63466/95058]', api.call_args.args[1]['text'])
+            self.assertEqual(api.call_args.args[1]['message_id'], 42)
 
     def test_api_failure_does_not_hide_command_failure(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'TELEGRAM_BOT_TOKEN': 'test', 'TELEGRAM_CHAT_ID': '1'}), patch.object(self.notify, 'ROOT', Path(directory)), patch.object(self.notify.urllib.request, 'urlopen', side_effect=OSError('offline')):

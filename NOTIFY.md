@@ -7,7 +7,7 @@ Set these GitHub repository secrets:
 
 Start the bot in a private chat first, or add it to the destination group/channel with permission to send messages and documents. Never commit tokens or Telegram session files.
 
-The workflow starts one status message and edits it for Dependencies, Cleanup, Sync, Build, Signing and Upload. CPU usage, RAM usage and disk usage/free space update every 60 seconds while a wrapped command is running. Progress is by stage, not a compiler percentage. The final step reports success, failure or cancellation when GitHub can still execute it.
+The workflow starts one status message and edits it for Dependencies, Cleanup, Sync, Build, Signing and Upload. CPU usage, RAM usage and disk usage/free space update every 60 seconds while a wrapped command is running. During Build, the latest Ninja status such as `Compile: [ 66% 63466/95058]` is read from command output and included in those updates, and on build completion/failure. It is not estimated from elapsed time or forced to 100%; no percentage is shown until Ninja prints one. Compile progress is cleared when the next stage starts. The final step reports success, failure or cancellation when GitHub can still execute it.
 
 The notifier uses only Python's standard library and Linux `/proc`. It runs with `/usr/bin/python3`, outside the Android source directory, so cleanup of cached Python toolchains does not remove its interpreter.
 
