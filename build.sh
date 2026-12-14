@@ -2,7 +2,7 @@
 set -e
 
 do_sync() {  
-    repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --depth=1 --no-clone-bundle
+    repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --groups=all,-notdefault,-darwin,-mips --depth=1
     git clone --depth=1 -b lineage-18.1 https://github.com/bimuafaq/local_manifests .repo/local_manifests
 
     repo sync -c -j4 --no-clone-bundle --no-tags --optimized-fetch
