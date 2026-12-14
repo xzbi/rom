@@ -1,0 +1,114 @@
+name: Build ROM
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      BUILD_USERNAME: nobody
+      BUILD_HOSTNAME: android-build
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set Swap Space
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 1
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ca-certificates ccache curl erofs-utils flex \
+            g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick kmod \
+            protobuf-compiler python3 python-is-python3 python3-protobuf \
+            lib32readline-dev lib32z1-dev libdw-dev libelf-dev libgnutls28-dev \
+            libsdl1.2-dev libssl-dev libxml2 libxml2-utils lz4 lzop pngcrush \
+            rsync schedtool squashfs-tools unzip wget xsltproc xxd zip zlib1g-dev
+          wget https://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libtinfo5_6.3-2_amd64.deb && sudo dpkg -i libtinfo5_6.3-2_amd64.deb && rm -f libtinfo5_6.3-2_amd64.deb
+          wget https://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libncurses5_6.3-2_amd64.deb && sudo dpkg -i libncurses5_6.3-2_amd64.deb && rm -f libncurses5_6.3-2_amd64.deb
+          sudo wget -q https://storage.googleapis.com/git-repo-downloads/repo -O /usr/local/bin/repo
+          sudo chmod a+x /usr/local/bin/repo
+          sudo apt-get clean
+          git config --global user.name user
+          git config --global user.email user@aosp.com
+          git config --global color.ui false
+
+      - name: Free disk
+        run: ./debloat-runner.sh
+
+      - name: Keys Sign
+        uses: actions/checkout@v7
+        with:
+          repository: bimuafaq/keys
+          path: rom/vendor/lineage-priv/keys
+          token: ${{ secrets.PAT }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Sync
+        run: |
+          cp build.sh prune-source.py rom/
+          cd rom && ./build.sh sync
+
+      - name: Build
+        id: build_rom
+        working-directory: rom
+        env:
+          BB_API_KEY: ${{ secrets.BB_API_KEY }}
+        run: ./build.sh build
+
+      - name: Show build error log
+        if: ${{ failure() && steps.build_rom.outcome == 'failure' }}
+        working-directory: rom
+        run: |
+          if [[ -f "out/error.log" ]]; then
+            cat "out/error.log"
+          else
+            echo 'error.log not found; see the build step output.'
+          fi
+
+      - name: Tag release       
+        run: echo "TAG=$(date +%Y%m%d)" >> $GITHUB_ENV
+
+      - name: Upload to GitHub Release
+        if: ${{ success() }}
+        uses: softprops/action-gh-release@v3
+        with:
+          files: rom/**/lineage-*.zip
+          tag_name: ${{ env.TAG }}
+          name: ${{ env.TAG }}
+          repository: ${{ github.repository }}
+          token: ${{ secrets.PAT }}
+
+  upload:
+    needs: build
+    if: ${{ success() }}
+    runs-on: ubuntu-22.04
+    env:
+      TG_CONF: ${{ secrets.TELEGRAM_UPLOAD_CONF }}
+      TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      GH_TOKEN: ${{ secrets.PAT }}
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Install dependencies and setup
+      run: |
+        sudo apt update && sudo apt install -y wget python3-pip p7zip-full libssl-dev default-jre openssl
+        sudo python3 -m pip install --upgrade pip
+        sudo python3 -m pip install telegram-upload Telethon hachoir cryptg click
+        echo "$TG_CONF" | base64 -d > config.zip
+        unzip -o config.zip -d ~/.config/ && rm config.zip
+
+    - name: Download and upload to Telegram
+      run: |
+        gh release download "$(date +%Y%m%d)" -R ${{ github.repository }} -D . -p "*.zip"
+        ls -la ./*.zip
+        telegram-upload --to "$TG_CHAT_ID" *.zip

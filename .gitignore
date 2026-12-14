@@ -1,0 +1,9 @@
+/rom/
+__pycache__/
+*.pyc
+*.log
+.env
+.env.*
+!.env.example
+/.notify-state.json
+/notify-logs/
