@@ -41,9 +41,8 @@ do_build() {
 case "${1:-}" in
     sync) do_sync ;;
     build) do_build ;;
-    upload) do_upload ;;
     *)
-        echo "Usage: $0 {sync|build|upload}" >&2
+        echo "Usage: $0 {sync|build}" >&2
         exit 2
         ;;
 esac
