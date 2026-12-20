@@ -69,7 +69,10 @@ jobs:
 
       - name: Wait for inspection
         if: ${{ failure() }}
-        run: sleep 2h
+        run: |
+          while true; do
+            sleep 300
+          done
 
       - name: Show build error log
         if: ${{ failure() && steps.build_rom.outcome == 'failure' }}
