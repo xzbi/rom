@@ -96,8 +96,7 @@ do_sync() {
     # system.img, so every gigabyte here matters. Patches have already
     # been applied above, and none of these trees are in the
     # lineage_x86_64 product chain.
-    rm -rf hardware/qcom hardware/qcom-caf vendor/qcom vendor/nxp \
-        device/generic/arm64 device/generic/armv7-a-neon \
+    rm -rf device/generic/arm64 device/generic/armv7-a-neon \
         device/generic/art device/generic/car device/generic/trusty \
         device/generic/uml device/generic/x86 device/generic/x86_64 \
         prebuilts/qemu-kernel/arm prebuilts/qemu-kernel/arm64 \
