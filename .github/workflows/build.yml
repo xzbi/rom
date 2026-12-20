@@ -54,6 +54,8 @@ jobs:
         working-directory: rom
         env:
           BB_API_KEY: ${{ secrets.BB_API_KEY }}
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: bash ./build.sh build
 
       - name: Show build error log
