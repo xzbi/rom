@@ -96,10 +96,12 @@ do_sync() {
     # system.img, so every gigabyte here matters. Patches have already
     # been applied above, and none of these trees are in the
     # lineage_x86_64 product chain.
-    rm -rf device/generic/arm64 device/generic/armv7-a-neon \
-        device/generic/art device/generic/car device/generic/trusty \
-        device/generic/uml device/generic/x86 device/generic/x86_64 \
-        prebuilts/qemu-kernel/arm prebuilts/qemu-kernel/arm64 \
+    # Note: device/generic/* must stay. Deleting device/generic/x86
+    # removed the bios.bin/vgabios-cirrus.bin host modules that
+    # lineage_x86_64 lists in PRODUCT_HOST_PACKAGES, and the build
+    # failed during Soong analysis. Only prebuilt payloads for other
+    # arches are dropped here.
+    rm -rf prebuilts/qemu-kernel/arm prebuilts/qemu-kernel/arm64 \
         prebuilts/qemu-kernel/x86 \
         external/chromium-webview/prebuilt/arm \
         external/chromium-webview/prebuilt/arm64 \
