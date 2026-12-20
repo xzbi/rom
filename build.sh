@@ -6,6 +6,58 @@ set -e
 # (emulator/setup_emulator.xml) and replaces the RMX2185 one from
 # bimuafaq/local_manifests during sync; the patches still come from
 # that repo. No RMX2185 device/vendor/kernel trees are synced.
+#
+# Optional Telegram progress reports. Only two env vars are needed:
+#   TG_TOKEN    bot token from @BotFather
+#   TG_CHAT_ID  chat id to report to
+# Without them every tg_* call below is a no-op.
+
+TG_MSG_ID=""
+
+tg_send() {
+    [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT_ID" ] || return 0
+    TG_MSG_ID=$(curl -s -X POST "https://api.telegram.org/bot$TG_TOKEN/sendMessage" \
+        -d "chat_id=$TG_CHAT_ID" --data-urlencode "text=$1" |
+        python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["message_id"])' 2>/dev/null || true)
+}
+
+tg_edit() {
+    [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT_ID" ] && [ -n "$TG_MSG_ID" ] || return 0
+    curl -s -X POST "https://api.telegram.org/bot$TG_TOKEN/editMessageText" \
+        -d "chat_id=$TG_CHAT_ID" -d "message_id=$TG_MSG_ID" \
+        --data-urlencode "text=$1" >/dev/null || true
+}
+
+tg_send_file() {
+    [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT_ID" ] && [ -f "$1" ] || return 0
+    curl -s -X POST "https://api.telegram.org/bot$TG_TOKEN/sendDocument" \
+        -F "chat_id=$TG_CHAT_ID" -F "document=@$1" \
+        -F "caption=$2" >/dev/null || true
+}
+
+# Run a command with its output going to build.log, and every 15
+# seconds edit the Telegram message with the last log line, so the
+# Ninja progress ([done/total] percent) is visible from the phone.
+run_logged() {
+    local label="$1"; shift
+    echo "==> $label: $*" | tee -a build.log
+    "$@" >>build.log 2>&1 &
+    local pid=$! last="" line percent waited=0
+    while kill -0 "$pid" 2>/dev/null; do
+        sleep 1
+        waited=$((waited + 1))
+        [ "$waited" -lt 15 ] && continue
+        waited=0
+        line=$(tail -n 1 build.log | cut -c1-300)
+        [ "$line" = "$last" ] && continue
+        last="$line"
+        percent=$(echo "$line" | sed -n 's/.*\[\([0-9]*\)\/\([0-9]*\)\].*/\1 \2/p' |
+            awk '{ if ($2 > 0) printf " (%.1f%%)", $1 * 100 / $2 }')
+        tg_edit "Building emulator image: $label$percent
+$line"
+    done
+    wait "$pid"
+}
 
 do_sync() {
     repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --groups=all,-notdefault,-darwin,-mips --depth=1
@@ -36,9 +88,24 @@ do_sync() {
 do_build() {
     source build/envsetup.sh
     breakfast x86_64 userdebug
-    mka -j4
-    mka sdk_addon -j4
-    ls -lh out/host/linux-x86/sdk_addon/*-img.zip
+    : >build.log
+    tg_send "Building emulator image: starting mka"
+    if run_logged "mka" mka -j4 && run_logged "sdk_addon" mka sdk_addon -j4; then
+        ls -lh out/host/linux-x86/sdk_addon/*-img.zip | tee -a build.log
+        tg_edit "Building emulator image: done
+$(ls -lh out/host/linux-x86/sdk_addon/*-img.zip)"
+        tg_send_file build.log "Full build.log"
+    else
+        tg_edit "Building emulator image: FAILED
+$(tail -n 5 build.log | cut -c1-300)"
+        if [ -f out/error.log ]; then
+            tg_send_file out/error.log "out/error.log"
+        else
+            tail -n 200 build.log >build-tail.log
+            tg_send_file build-tail.log "Last 200 lines of build.log"
+        fi
+        return 1
+    fi
 }
 
 case "${1:-}" in
