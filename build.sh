@@ -96,22 +96,48 @@ do_sync() {
     # system.img, so every gigabyte here matters. Patches have already
     # been applied above, and none of these trees are in the
     # lineage_x86_64 product chain.
-    # Note: device/generic/* must stay. Deleting device/generic/x86
-    # removed the bios.bin/vgabios-cirrus.bin host modules that
-    # lineage_x86_64 lists in PRODUCT_HOST_PACKAGES, and the build
-    # failed during Soong analysis. Only prebuilt payloads for other
-    # arches are dropped here.
+    # Note: device/generic/* must stay, and only prebuilt payloads
+    # for other arches are dropped here.
     rm -rf prebuilts/qemu-kernel/arm prebuilts/qemu-kernel/arm64 \
         prebuilts/qemu-kernel/x86 \
         external/chromium-webview/prebuilt/arm \
         external/chromium-webview/prebuilt/arm64 \
         external/chromium-webview/prebuilt/x86
 
+    # lineage_x86_64 lists bios.bin and vgabios-cirrus.bin in
+    # PRODUCT_HOST_PACKAGES (build/make/target/board/generic_x86_64),
+    # but their module definitions live in external/qemu, which this
+    # tree does not have, and the BIOS files live in
+    # prebuilts/android-emulator, which the manifest prunes. Without
+    # the modules Soong analysis fails before compiling anything.
+    # AndroidBox provides the real emulator and BIOS on the host, so
+    # stub host modules are enough here.
+    mkdir -p prebuilts/android-emulator
+    touch prebuilts/android-emulator/bios.bin \
+        prebuilts/android-emulator/vgabios-cirrus.bin
+    cat >prebuilts/android-emulator/Android.bp <<'EOF'
+prebuilt_etc_host {
+    name: "bios.bin",
+    src: "bios.bin",
+}
+
+prebuilt_etc_host {
+    name: "vgabios-cirrus.bin",
+    src: "vgabios-cirrus.bin",
+}
+EOF
+
     rm -rf .repo
     df -h .
 }
 
 do_build() {
+    # Persist the RBE key into vendorsetup.sh so a later SSH rescue
+    # session, which does not inherit the CI step env, still builds
+    # with RBE. The runner is ephemeral, so the key dies with it.
+    if [ -n "$BB_API_KEY" ] && ! grep -q '^export BB_API_KEY=' vendor/extra/vendorsetup.sh; then
+        sed -i "1i export BB_API_KEY='$BB_API_KEY'" vendor/extra/vendorsetup.sh
+    fi
     source build/envsetup.sh
     breakfast x86_64 userdebug
     : >build.log
