@@ -40,10 +40,10 @@ def sha(path):
 def prune(root, apply=False, report=None):
     root = root.resolve()
     required = ['build/soong/cc/config/global.go',
-                'device/realme/RMX2185/BoardConfig.mk',
+                'device/generic/goldfish/Android.mk',
                 'prebuilts/gradle-plugin/Android.bp']
     if not all((root / p).is_file() for p in required):
-        raise ValueError('Not the expected Android 11/RMX2185 source tree')
+        raise ValueError('Not the expected Android 11 emulator source tree')
     # Lexical root checks alone do not protect against a linked parent directory.
     def check_path(path):
         if not path.is_relative_to(root):

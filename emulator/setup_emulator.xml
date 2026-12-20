@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+
+  <!--
+    Emulator (x86_64) variant of bimuafaq/local_manifests
+    branch lineage-18.1 / setup_device.xml. This file lives in
+    xzbi/rom and replaces setup_device.xml during sync; it must
+    not sit next to it, because repo merges every local manifest.
+
+    Differences from the RMX2185 variant:
+    - No RMX2185 device/vendor/kernel trees.
+    - Emulator projects are kept: device/generic/goldfish,
+      device/generic/goldfish-opengl and prebuilts/qemu-kernel
+      (kernel-ranchu). mini-emulator-* and device/generic/qemu
+      are empty placeholders on Android 11, so they are removed.
+    - Cuttlefish and the other emulator arches stay pruned.
+    - prebuilts/android-emulator stays pruned: the host emulator
+      is provided by AndroidBox, not by this source tree.
+    - Chromium WebView prebuilts stay removed, same as RMX2185:
+      build.sh clones the light LineageOS webview into
+      external/chromium-webview after sync. The upstream latest
+      webview is heavy, so it is intentionally not used.
+    - FMRadio is removed entirely; an emulator has no FM tuner.
+    Personal forks (frameworks/base, Settings, Trebuchet, ...)
+    are kept so the build matches the RMX2185 one.
+  -->
+
+  <!-- Remove: other emulator arches + Cuttlefish (unused) -->
+  <remove-project name="device/google/cuttlefish" />
+  <remove-project name="device/google/cuttlefish_kernel" />
+
+  <remove-project name="device/generic/mini-emulator-arm64" />
+  <remove-project name="device/generic/mini-emulator-armv7-a-neon" />
+  <remove-project name="device/generic/mini-emulator-x86" />
+  <remove-project name="device/generic/mini-emulator-x86_64" />
+  <remove-project name="device/generic/qemu" />
+  <!-- KEPT for the emulator: goldfish, goldfish-opengl,
+       prebuilts/qemu-kernel -->
+  <remove-project name="platform/prebuilts/fuchsia_sdk" />
+
+  <remove-project name="LineageOS/android_packages_apps_Jelly" />
+
+  <remove-project name="LineageOS/android_external_chromium-webview_patches" />
+  <remove-project name="LineageOS/android_external_chromium-webview_prebuilt_arm" />
+  <remove-project name="LineageOS/android_external_chromium-webview_prebuilt_arm64" />
+  <remove-project name="LineageOS/android_external_chromium-webview_prebuilt_x86" />
+  <remove-project name="LineageOS/android_external_chromium-webview_prebuilt_x86_64" />
+
+  <remove-project name="LineageOS/android_external_ant-wireless_ant_native" />
+  <remove-project name="LineageOS/android_external_ant-wireless_ant_service" />
+  <remove-project name="LineageOS/android_external_bash" />
+  <remove-project name="LineageOS/android_external_htop" />
+  <remove-project name="LineageOS/android_external_libncurses" />
+  <remove-project name="LineageOS/android_external_nano" />
+  <remove-project name="LineageOS/android_external_openssh" />
+  <remove-project name="LineageOS/android_external_p7zip" />
+  <remove-project name="LineageOS/android_external_rsync" />
+  <remove-project name="LineageOS/android_external_unrar" />
+  <remove-project name="LineageOS/android_external_vim" />
+  <remove-project name="LineageOS/android_packages_apps_Eleven" />
+  <remove-project name="LineageOS/android_packages_providers_PartnerBookmarksProvider" />
+  <remove-project name="LineageOS/android_packages_screensavers_Basic" />
+  <remove-project name="LineageOS/android_packages_screensavers_PhotoTable" />
+
+  <remove-project name="platform/external/adhd" />
+  <remove-project name="platform/external/crosvm" />
+  <remove-project name="platform/external/iperf3" />
+  <remove-project name="platform/external/tcpdump" />
+  <remove-project name="platform/external/virglrenderer" />
+  <remove-project name="platform/external/wayland" />
+  <remove-project name="platform/external/wayland-protocols" />
+  <remove-project name="platform/packages/apps/SampleLocationAttribution" />
+
+  <remove-project name="platform/prebuilts/remoteexecution-client" />
+  <remove-project name="platform/developers/build" />
+  <remove-project name="platform/prebuilts/android-emulator" />
+  <remove-project name="LineageOS/charter" />
+  <remove-project name="LineageOS/contributors-cloud-generator" />
+  <remove-project name="LineageOS/cm_crowdin" />
+  <remove-project name="LineageOS/hudson" />
+  <remove-project name="LineageOS/mirror" />
+  <remove-project name="LineageOS/scripts" />
+  <remove-project name="LineageOS/slackbot" />
+  <remove-project name="LineageOS/www" />
+  <remove-project name="LineageOS/lineage_wiki" />
+
+  <remove-project path="prebuilts/clang/host/darwin-x86" />
+  <remove-project path="prebuilts/gcc/darwin-x86/aarch64/aarch64-linux-android-4.9" />
+  <remove-project path="prebuilts/gcc/darwin-x86/arm/arm-linux-androideabi-4.9" />
+  <remove-project path="prebuilts/gcc/darwin-x86/host/i686-apple-darwin-4.2.1" />
+  <remove-project path="prebuilts/gcc/darwin-x86/x86/x86_64-linux-android-4.9" />
+  <remove-project path="prebuilts/gdb/darwin-x86" />
+  <remove-project path="prebuilts/python/darwin-x86/2.7.5" />
+  <remove-project path="prebuilts/go/darwin-x86" />
+
+  <!-- Personal -->
+  <remove-project name="LineageOS/android_frameworks_base" />
+  <project path="frameworks/base" name="bimuafaq/android_frameworks_base" groups="pdk-cw-fs,pdk-fs" remote="github" revision="lineage-18.1" />
+
+  <remove-project name="LineageOS/android_packages_apps_Settings" />
+  <project path="packages/apps/Settings" name="bimuafaq/android_packages_apps_Settings" groups="pdk-fs" remote="github" revision="lineage-18.1" />
+
+  <remove-project name="LineageOS/android_packages_apps_Trebuchet" />
+  <project path="packages/apps/Trebuchet" name="bimuafaq/android_packages_apps_Trebuchet" remote="github" revision="lineage-18.1" />
+
+  <remove-project name="LineageOS/android_lineage-sdk" />
+  <project path="lineage-sdk" name="bimuafaq/android_lineage-sdk" remote="github" revision="lineage-18.1" />
+
+  <remove-project name="LineageOS/android_packages_apps_LineageParts" />
+  <project path="packages/apps/LineageParts" name="bimuafaq/android_packages_apps_LineageParts" remote="github" revision="lineage-18.1" />
+
+  <remove-project name="LineageOS/android_packages_apps_DeskClock" />
+  <project path="packages/apps/DeskClock" name="rov-ext/android_packages_apps_DeskClock" remote="github" revision="exthm-11" />
+
+  <!-- No FM tuner in an emulator: drop FMRadio entirely. -->
+  <remove-project name="LineageOS/android_packages_apps_FMRadio" />
+
+  <remove-project name="LineageOS/android_vendor_lineage" />
+  <project path="vendor/lineage" name="bimuafaq/android_vendor_lineage" remote="github" revision="lineage-18.1" />
+
+  <remove-project name="LineageOS/android_vendor_apn" />
+  <project path="vendor/apn" name="bimuafaq/android_vendor_apn" remote="github" revision="main" />
+
+</manifest>
