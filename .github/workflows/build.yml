@@ -41,20 +41,20 @@ jobs:
           git config --global color.ui false
 
       - name: Free disk
-        run: ./debloat-runner.sh
+        run: bash ./debloat-runner.sh
 
       - name: Sync
         run: |
           mkdir -p rom
           cp build.sh prune-source.py emulator/setup_emulator.xml rom/
-          cd rom && ./build.sh sync
+          cd rom && bash ./build.sh sync
 
       - name: Build
         id: build_rom
         working-directory: rom
         env:
           BB_API_KEY: ${{ secrets.BB_API_KEY }}
-        run: ./build.sh build
+        run: bash ./build.sh build
 
       - name: Show build error log
         if: ${{ failure() && steps.build_rom.outcome == 'failure' }}
