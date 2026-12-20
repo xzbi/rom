@@ -91,42 +91,6 @@ do_sync() {
 
     python3 prune-source.py --apply --root "$PWD" --report prune.json
 
-    # Drop source trees the x86_64 emulator target never builds.
-    # The first emulator build ran out of disk at 99% while packaging
-    # system.img, so every gigabyte here matters. Patches have already
-    # been applied above, and none of these trees are in the
-    # lineage_x86_64 product chain.
-    # Note: device/generic/* must stay, and only prebuilt payloads
-    # for other arches are dropped here.
-    rm -rf prebuilts/qemu-kernel/arm prebuilts/qemu-kernel/arm64 \
-        prebuilts/qemu-kernel/x86 \
-        external/chromium-webview/prebuilt/arm \
-        external/chromium-webview/prebuilt/arm64 \
-        external/chromium-webview/prebuilt/x86
-
-    # lineage_x86_64 lists bios.bin and vgabios-cirrus.bin in
-    # PRODUCT_HOST_PACKAGES (build/make/target/board/generic_x86_64),
-    # but their module definitions live in external/qemu, which this
-    # tree does not have, and the BIOS files live in
-    # prebuilts/android-emulator, which the manifest prunes. Without
-    # the modules Soong analysis fails before compiling anything.
-    # AndroidBox provides the real emulator and BIOS on the host, so
-    # stub host modules are enough here.
-    mkdir -p prebuilts/android-emulator
-    touch prebuilts/android-emulator/bios.bin \
-        prebuilts/android-emulator/vgabios-cirrus.bin
-    cat >prebuilts/android-emulator/Android.bp <<'EOF'
-prebuilt_etc_host {
-    name: "bios.bin",
-    src: "bios.bin",
-}
-
-prebuilt_etc_host {
-    name: "vgabios-cirrus.bin",
-    src: "vgabios-cirrus.bin",
-}
-EOF
-
     rm -rf .repo
     df -h .
 }
