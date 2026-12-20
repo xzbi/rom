@@ -90,6 +90,22 @@ do_sync() {
     wget -qO- https://github.com/bimuafaq/android_vendor_extra/releases/download/reclient/reclient.tar.gz | tar -xz -C prebuilts/remoteexecution-client/
 
     python3 prune-source.py --apply --root "$PWD" --report prune.json
+
+    # Drop source trees the x86_64 emulator target never builds.
+    # The first emulator build ran out of disk at 99% while packaging
+    # system.img, so every gigabyte here matters. Patches have already
+    # been applied above, and none of these trees are in the
+    # lineage_x86_64 product chain.
+    rm -rf hardware/qcom hardware/qcom-caf vendor/qcom vendor/nxp \
+        device/generic/arm64 device/generic/armv7-a-neon \
+        device/generic/art device/generic/car device/generic/trusty \
+        device/generic/uml device/generic/x86 device/generic/x86_64 \
+        prebuilts/qemu-kernel/arm prebuilts/qemu-kernel/arm64 \
+        prebuilts/qemu-kernel/x86 \
+        external/chromium-webview/prebuilt/arm \
+        external/chromium-webview/prebuilt/arm64 \
+        external/chromium-webview/prebuilt/x86
+
     rm -rf .repo
     df -h .
 }
