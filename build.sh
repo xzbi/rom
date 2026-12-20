@@ -35,6 +35,14 @@ tg_send_file() {
         -F "caption=$2" >/dev/null || true
 }
 
+# One line of runner stats: CPU load, RAM used/total, disk free.
+tg_stats() {
+    awk '/^MemTotal:/ { total = $2 } /^MemAvailable:/ { avail = $2 }
+         END { printf "RAM %.1f/%.1f GB", (total - avail) / 1048576, total / 1048576 }' /proc/meminfo
+    printf ' | CPU load %s/%s cores' "$(cut -d' ' -f1 /proc/loadavg)" "$(nproc)"
+    df -h / | awk 'NR == 2 { printf " | Disk free %s of %s", $4, $2 }'
+}
+
 # Run a command with its output going to build.log, and every 15
 # seconds edit the Telegram message with the last log line, so the
 # Ninja progress ([done/total] percent) is visible from the phone.
@@ -54,7 +62,8 @@ run_logged() {
         percent=$(echo "$line" | sed -n 's/.*\[\([0-9]*\)\/\([0-9]*\)\].*/\1 \2/p' |
             awk '{ if ($2 > 0) printf " (%.1f%%)", $1 * 100 / $2 }')
         tg_edit "Building emulator image: $label$percent
-$line"
+$line
+$(tg_stats)"
     done
     wait "$pid"
 }
