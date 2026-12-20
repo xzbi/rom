@@ -16,6 +16,15 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+          hostname: rom-emu-runner
+          tags: tag:ci
+          log-mode: quiet
+          args: --ssh
+
       - name: Set Swap Space
         uses: pierotofy/set-swap-space@master
         with:
@@ -57,6 +66,10 @@ jobs:
           TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: bash ./build.sh build
+
+      - name: Wait for inspection
+        if: ${{ failure() }}
+        run: sleep 2h
 
       - name: Show build error log
         if: ${{ failure() && steps.build_rom.outcome == 'failure' }}
