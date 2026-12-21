@@ -47,9 +47,28 @@ jobs:
       - name: Free disk
         run: bash ./debloat-runner.sh
 
+      - name: Keys Sign
+        uses: actions/checkout@v7
+        with:
+          repository: bimuafaq/keys
+          path: keys
+          token: ${{ secrets.PAT }}
+          persist-credentials: false
+          fetch-depth: 1
+ 
+     - name: Keys Sign
+        uses: actions/checkout@v7
+        with:
+          repository: bimuafaq/keys
+          path: rom/vendor/lineage-priv/keys
+          token: ${{ secrets.PAT }}
+          persist-credentials: false
+          fetch-depth: 1
+
       - name: Sync
         run: |
-          mkdir -p ~/rom
+          mkdir -p ~/rom/vendor/lineage-priv
+          mv keys ~/rom/vendor/lineage-priv/
           cp build.sh prune-source.py ~/rom/
           cd ~/rom && bash ./build.sh sync
 
