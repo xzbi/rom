@@ -24,7 +24,9 @@ do_sync() {
 }
 
 do_wait() {
-   
+  while true; do
+    sleep 300
+  done
 }
 
 case "${1:-}" in
