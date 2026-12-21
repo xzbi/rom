@@ -55,15 +55,6 @@ jobs:
           token: ${{ secrets.PAT }}
           persist-credentials: false
           fetch-depth: 1
- 
-     - name: Keys Sign
-        uses: actions/checkout@v7
-        with:
-          repository: bimuafaq/keys
-          path: rom/vendor/lineage-priv/keys
-          token: ${{ secrets.PAT }}
-          persist-credentials: false
-          fetch-depth: 1
 
       - name: Sync
         run: |
