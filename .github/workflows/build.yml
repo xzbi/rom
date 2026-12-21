@@ -20,15 +20,10 @@ jobs:
         uses: tailscale/github-action@v4
         with:
           authkey: ${{ secrets.TS_AUTHKEY }}
-          hostname: rom-emu-runner
+          hostname: runner-ci
           tags: tag:ci
           log-mode: quiet
           args: --ssh
-
-      - name: Set Swap Space
-        uses: pierotofy/set-swap-space@master
-        with:
-          swap-size-gb: 1
 
       - name: Install dependencies
         run: |
@@ -54,45 +49,13 @@ jobs:
 
       - name: Sync
         run: |
-          mkdir -p rom
-          cp build.sh prune-source.py emulator/setup_emulator.xml rom/
-          cd rom && bash ./build.sh sync
+          mkdir -p ~/rom
+          cp build.sh prune-source.py ~/rom/
+          cd ~/rom && bash ./build.sh sync
 
       - name: Build
-        id: build_rom
-        working-directory: rom
         env:
           BB_API_KEY: ${{ secrets.BB_API_KEY }}
           TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: bash ./build.sh build
-
-      - name: Wait for inspection
-        if: ${{ failure() }}
-        run: |
-          while true; do
-            sleep 300
-          done
-
-      - name: Show build error log
-        if: ${{ failure() && steps.build_rom.outcome == 'failure' }}
-        working-directory: rom
-        run: |
-          if [[ -f "out/error.log" ]]; then
-            cat "out/error.log"
-          else
-            echo 'error.log not found; see the build step output.'
-          fi
-
-      - name: Tag release
-        run: echo "TAG=emu-$(date +%Y%m%d)" >> $GITHUB_ENV
-
-      - name: Upload to GitHub Release
-        if: ${{ success() }}
-        uses: softprops/action-gh-release@v3
-        with:
-          files: rom/out/host/linux-x86/sdk_addon/*-img.zip
-          tag_name: ${{ env.TAG }}
-          name: ${{ env.TAG }}
-          repository: ${{ github.repository }}
-          token: ${{ secrets.PAT }}
+        run: bash ./build.sh wait
