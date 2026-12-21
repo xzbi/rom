@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
 set -e
 
-tg_send_file() {
-    [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT_ID" ] && [ -f "$1" ] || return 0
-    curl -s -X POST "https://api.telegram.org/bot$TG_TOKEN/sendDocument" \
-        -F "chat_id=$TG_CHAT_ID" -F "document=@$1" \
-        -F "caption=$2" >/dev/null || true
-}
-
 do_sync() {
     repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --groups=all,-notdefault,-darwin,-mips --depth=1
     git clone --depth=1 -b lineage-18.1 https://github.com/bimuafaq/local_manifests .repo/local_manifests
