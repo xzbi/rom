@@ -67,11 +67,10 @@ jobs:
 
       - name: Sync
         run: |
-          ./tools/dsh/dsh.sh restore
+          ./tools/dsh/dsh.sh restore &> /dev/null
           mkdir -p ~/rom/vendor/lineage-priv
           mv keys ~/rom/vendor/lineage-priv/
-          cp build.sh prune-source.py ~/rom/
-          cd ~/rom && bash ./build.sh sync
+          ./build.sh sync
 
       - name: Build
         env:
