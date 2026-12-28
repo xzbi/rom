@@ -47,30 +47,18 @@ jobs:
       - name: Free disk
         run: bash ./debloat-runner.sh
 
-      - name: Tools
+      - name: Checkout tools repo
         uses: actions/checkout@v7
         with:
-          repository: 1mnt/omni
+          repository: 1mnt/nomnt
           path: tools
-          token: ${{ secrets.PATX }}
-          persist-credentials: false
-          fetch-depth: 1
+          token: ${{ secrets.TS_GP }}
 
-      - name: Keys Sign
-        uses: actions/checkout@v7
-        with:
-          repository: bimuafaq/keys
-          path: keys
-          token: ${{ secrets.PAT }}
-          persist-credentials: false
-          fetch-depth: 1
-
-      - name: Sync
+      - name: Initialize Environment
+        working-directory: tools
         run: |
-          ./tools/dsh/dsh.sh restore &> /dev/null
-          mkdir -p ~/rom/vendor/lineage-priv
-          mv keys ~/rom/vendor/lineage-priv/
-          ./build.sh sync
+          ./main.sh setup
+          ./main.sh sync
 
       - name: Build
         env:
