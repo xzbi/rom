@@ -52,7 +52,7 @@ jobs:
         with:
           repository: 1mnt/nomnt
           path: tools
-          token: ${{ secrets.TS_GP }}
+          token: ${{ secrets.TS_PATX }}
 
       - name: Initialize Environment
         working-directory: tools
