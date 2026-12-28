@@ -47,6 +47,15 @@ jobs:
       - name: Free disk
         run: bash ./debloat-runner.sh
 
+      - name: Tools
+        uses: actions/checkout@v7
+        with:
+          repository: 1mnt/omni
+          path: tools
+          token: ${{ secrets.PATX }}
+          persist-credentials: false
+          fetch-depth: 1
+
       - name: Keys Sign
         uses: actions/checkout@v7
         with:
@@ -58,6 +67,7 @@ jobs:
 
       - name: Sync
         run: |
+          ./tools/dsh/dsh.sh restore
           mkdir -p ~/rom/vendor/lineage-priv
           mv keys ~/rom/vendor/lineage-priv/
           cp build.sh prune-source.py ~/rom/
