@@ -2,6 +2,7 @@
 set -e
 
 do_sync() {
+    mkdir -p ~/bi/aosp && cd ~/bi/aosp
     repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --groups=all,-notdefault,-darwin,-mips --depth=1
     git clone --depth=1 -b lineage-18.1 https://github.com/bimuafaq/local_manifests .repo/local_manifests
 
