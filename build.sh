@@ -10,7 +10,6 @@ do_sync() {
 
     rm -rf external/chromium-webview vendor/extra
     git clone --depth=1 -b master https://github.com/LineageOS/android_external_chromium-webview external/chromium-webview
-
     git clone --depth=1 -b master https://github.com/bimuafaq/android_vendor_extra vendor/extra
     sed -i "1i export BB_API_KEY='$BB_API_KEY'" vendor/extra/vendorsetup.sh
 
@@ -18,7 +17,6 @@ do_sync() {
     wget -qO- https://github.com/bimuafaq/android_vendor_extra/releases/download/reclient/reclient.tar.gz | tar -xz -C prebuilts/remoteexecution-client/
 
     python3 prune-source.py --apply --root "$PWD" --report prune.json
-
     # rm -rf .repo
     df -h .
 }
