@@ -2,13 +2,19 @@ name: Build ROM
 
 on:
   workflow_dispatch:
+    inputs:
+      wait_after:
+        description: Keep the runner alive after the build (SSH via Tailscale)
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 360
     env:
       BUILD_USERNAME: nobody
       BUILD_HOSTNAME: android-build
@@ -27,6 +33,59 @@ jobs:
 
       - name: Free disk
         run: bash ./debloat-runner.sh
-  
+
+      - name: Swap
+        run: |
+          sudo fallocate -l 8G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+
+      - name: Install repo tool
+        run: |
+          sudo wget -q https://storage.googleapis.com/git-repo-downloads/repo -O /usr/local/bin/repo
+          sudo chmod a+x /usr/local/bin/repo
+          git config --global user.name user
+          git config --global user.email user@aosp.com
+          git config --global color.ui false
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.ccache
+          key: ccache-los15.1-redroid-${{ github.run_id }}
+          restore-keys: |
+            ccache-los15.1-redroid-
+
+      - name: Sync
+        run: bash ./build.sh sync
+
+      - name: Apply redroid patches
+        run: bash ./build.sh patches
+
+      - name: Build builder image
+        run: bash ./build.sh builder
+
       - name: Build
+        run: bash ./build.sh build
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.ccache
+          key: ccache-los15.1-redroid-${{ github.run_id }}
+
+      - name: Pack Docker image
+        run: bash ./build.sh pack
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: redroid-los15.1-${{ github.run_number }}
+          name: LineageOS 15.1 redroid arm64 #${{ github.run_number }}
+          files: ~/redroid-los15.1-arm64.tar.gz
+
+      - name: Wait
+        if: inputs.wait_after
         run: bash ./build.sh wait
