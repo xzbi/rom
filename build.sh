@@ -17,6 +17,9 @@ do_sync() {
         rm -f .repo/local_manifests/webview.xml
     fi
     repo sync -c -j4 --no-clone-bundle --no-tags --optimized-fetch
+    # LineageOS chromium-webview prebuilts are Git LFS files; without this
+    # the build fails signing a 134-byte LFS pointer as webview.apk.
+    (cd external/chromium-webview/prebuilt/arm64 && git lfs pull)
 }
 
 do_patches() {
