@@ -22,7 +22,7 @@ do_sync() {
 do_patches() {
     cd "$TREE"
     if [ ! -d ~/redroid-patches ]; then
-        git clone --depth=1 https://github.com/remote-android/redroid-patches ~/redroid-patches
+        git clone --depth=1 https://github.com/1mnt/redroid-patches ~/redroid-patches
     fi
     # apply-patch.sh cannot detect the AOSP tag from the LineageOS manifest,
     # so pass it explicitly. One hunk (cpuset in system/core/rootdir/init.rc)
