@@ -60,7 +60,7 @@ done
 
 mapfile -t packages < <(
   dpkg-query -W -f='${binary:Package} ${db:Status-Abbrev}\n' \
-    temurin-8-jdk temurin-21-jdk temurin-25-jdk powershell kubectl \
+    temurin-21-jdk temurin-25-jdk powershell kubectl \
     session-manager-plugin 'mysql-*' 'postgresql-*' 'php*' 'apache2*' \
     'nginx*' 'mecab*' 'gfortran*' 'libgfortran-*-dev' 2>/dev/null |
     awk '$2 == "ii" { print $1 }'
