@@ -32,6 +32,12 @@ do_patches() {
     # may reject against the LineageOS fork; fix it by hand if *.rej appears.
     ~/redroid-patches/apply-patch.sh "$TREE" android-8.1.0_r81 || true
     find . -name '*.rej' -print
+    # Disk is the bottleneck (145G runner): out/ alone reached 92G and the
+    # first full build died at 85% with ENOSPC. Drop .repo (~12G) before
+    # building; project checkouts stay. Never prune prebuilts/ or out/host
+    # mid-build: soong needs them and ninja cascades into a rebuild.
+    rm -rf "$TREE/.repo"
+    df -h /
 }
 
 do_builder() {
