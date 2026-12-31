@@ -34,13 +34,6 @@ jobs:
       - name: Free disk
         run: bash ./debloat-runner.sh
 
-      - name: Swap
-        run: |
-          sudo fallocate -l 8G /swapfile
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
-
       - name: Install repo tool
         run: |
           sudo wget -q https://storage.googleapis.com/git-repo-downloads/repo -O /usr/local/bin/repo
