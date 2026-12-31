@@ -25,44 +25,8 @@ jobs:
           log-mode: quiet
           args: --ssh
 
-      - name: Install dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
-            bc bison build-essential ca-certificates ccache curl erofs-utils flex \
-            g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick kmod \
-            protobuf-compiler python3 python-is-python3 python3-protobuf \
-            lib32readline-dev lib32z1-dev libdw-dev libelf-dev libgnutls28-dev \
-            libsdl1.2-dev libssl-dev libxml2 libxml2-utils lz4 lzop pngcrush \
-            rsync schedtool squashfs-tools unzip wget xsltproc xxd zip zlib1g-dev
-          wget https://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libtinfo5_6.3-2_amd64.deb && sudo dpkg -i libtinfo5_6.3-2_amd64.deb && rm -f libtinfo5_6.3-2_amd64.deb
-          wget https://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libncurses5_6.3-2_amd64.deb && sudo dpkg -i libncurses5_6.3-2_amd64.deb && rm -f libncurses5_6.3-2_amd64.deb
-          sudo wget -q https://storage.googleapis.com/git-repo-downloads/repo -O /usr/local/bin/repo
-          sudo chmod a+x /usr/local/bin/repo
-          sudo apt-get clean
-          git config --global user.name user
-          git config --global user.email user@aosp.com
-          git config --global color.ui false
-
       - name: Free disk
         run: bash ./debloat-runner.sh
-
-      - name: Checkout tools repo
-        uses: actions/checkout@v7
-        with:
-          repository: 1mnt/nomnt
-          path: tools
-          token: ${{ secrets.TS_PATX }}
-
-      - name: Initialize Environment
-        working-directory: tools
-        run: |
-          ./main.sh setup
-          ./main.sh sync
-
+  
       - name: Build
-        env:
-          BB_API_KEY: ${{ secrets.BB_API_KEY }}
-          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: bash ./build.sh wait
