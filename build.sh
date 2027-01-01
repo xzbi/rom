@@ -32,6 +32,7 @@ do_build() {
 }
 
 do_pack() {
+    rm -rf out/soong/.intermediates
     cd out/target/product/redroid_arm64
     mkdir -p system vendor
     sudo mount system.img system -o ro
