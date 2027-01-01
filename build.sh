@@ -8,13 +8,13 @@ do_wait() {
 }
 
 do_sync() {  
-    repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --groups=all,-notdefault,-darwin,-mips --depth=1
+    repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --groups=all,-notdefault,-darwin,-mips --depth=1 --git-lfs
     git clone --depth=1 -b lineage-18.1 https://github.com/bimuafaq/local_manifests .repo/local_manifests
     mv ../redroid.xml .repo/local_manifests/
     sed -i '/android_packages_apps_Jelly/d' .repo/local_manifests/setup_device.xml
     sed -i '/android_external_chromium-webview_patches/d; /android_external_chromium-webview_prebuilt_arm/d' .repo/local_manifests/setup_device.xml
 
-    repo sync -c -j4 --no-clone-bundle --no-tags --optimized-fetch --git-lfs
+    repo sync -c -j4 --no-clone-bundle --no-tags --optimized-fetch
     .repo/local_manifests/patches/patches_apply.sh
     git clone --depth=1 https://github.com/1mnt/redroid-patches ~/redroid-patches
     ~/redroid-patches/apply-patch.sh "$PWD" android-11.0.0_r48
