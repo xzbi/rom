@@ -21,6 +21,7 @@ do_sync() {
     git clone --depth=1 -b master https://github.com/LineageOS/android_external_chromium-webview external/chromium-webview
     rm -rf external/chromium-webview/.git
     git clone --depth=1 -b master https://github.com/bimuafaq/android_vendor_extra vendor/extra
+    sed -i "1i export BB_API_KEY=$BB_API_KEY" vendor/extra/vendorsetup.sh
 
     mkdir -p prebuilts/remoteexecution-client
     wget -qO- https://github.com/bimuafaq/android_vendor_extra/releases/download/reclient/reclient.tar.gz | tar -xz -C prebuilts/remoteexecution-client/
