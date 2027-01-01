@@ -36,10 +36,10 @@ do_sync() {
 }
 
 do_build() {
-    do_wait
-    # source build/envsetup.sh
-    # lunch redroid_arm64-userdebug
-    # m -j4
+    ulimit -n 16000
+    source build/envsetup.sh
+    lunch lineage_redroid_arm64-user
+    m -j4
 }
 
 do_pack() {
