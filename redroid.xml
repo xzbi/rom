@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <manifest>
     <remote name="redroid" fetch="https://github.com/remote-android/" revision="redroid-11.0.0" />
+    <remote name="1mnt" fetch="https://github.com/1mnt/" />
 
     <!-- Our own components -->
-    <project path="device/redroid" name="device_redroid" groups="redroid" remote="redroid" />
+    <project path="device/redroid" name="device_redroid" groups="redroid" remote="1mnt" revision="lineage-18.1" />
     <project path="device/redroid-prebuilts" name="device_redroid-prebuilts" groups="redroid" remote="redroid" revision="master" clone-depth="1" />
     <project path="hardware/redroid/c2" name="redroid-c2" groups="redroid" remote="redroid" revision="master" />
     <project path="hardware/redroid/omx" name="redroid-omx" groups="redroid" remote="redroid" revision="master" />
