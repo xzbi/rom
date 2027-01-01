@@ -19,6 +19,15 @@ do_sync() {
     mkdir -p prebuilts/remoteexecution-client
     wget -qO- https://github.com/bimuafaq/android_vendor_extra/releases/download/reclient/reclient.tar.gz | tar -xz -C prebuilts/remoteexecution-client/
 
+python3 - <<'PY'
+import re
+p = 'vendor/lineage/build/soong/Android.bp'
+s = open(p).read()
+s = re.sub(r'lineage_generator \{\n    name: "generated_kernel_includes",.*?\n\}\n', '', s, flags=re.S)
+s = re.sub(r'cc_library_headers \{\n    name: "generated_kernel_headers",.*?\n\}\n', '', s, flags=re.S)
+open(p, 'w').write(s)
+PY
+
     python3 cleanup.py --apply --root "$PWD" --report prune.json
     rm -rf device/realme vendor/realme kernel/realme
     rm -rf .repo
