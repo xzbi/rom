@@ -89,9 +89,15 @@ jobs:
         working-directory: rom
         run: bash build.sh pack
 
-      - name: Release
-        uses: softprops/action-gh-release@v2
+      - name: Tag release       
+        run: echo "TAG=$(date +%Y%m%d)" >> $GITHUB_ENV
+
+      - name: Upload to GitHub Release
+        if: ${{ success() }}
+        uses: softprops/action-gh-release@v3
         with:
-          tag_name: redroid-los18.1-${{ github.run_number }}
-          name: LineageOS 18.1 redroid arm64 #${{ github.run_number }}
           files: ~/redroid-los18.1-arm64.tar.gz
+          tag_name: ${{ env.TAG }}-redroid
+          name: ${{ env.TAG }}
+          repository: ${{ github.repository }}
+          token: ${{ secrets.PAT }}
