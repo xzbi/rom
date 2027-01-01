@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -e
 
+do_wait() {
+    while true; do
+        sleep 300
+    done
+}
+
 do_sync() {  
     repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --groups=all,-notdefault,-darwin,-mips --depth=1
     git clone --depth=1 -b lineage-18.1 https://github.com/bimuafaq/local_manifests .repo/local_manifests
@@ -19,15 +25,6 @@ do_sync() {
     mkdir -p prebuilts/remoteexecution-client
     wget -qO- https://github.com/bimuafaq/android_vendor_extra/releases/download/reclient/reclient.tar.gz | tar -xz -C prebuilts/remoteexecution-client/
 
-python3 - <<'PY'
-import re
-p = 'vendor/lineage/build/soong/Android.bp'
-s = open(p).read()
-s = re.sub(r'lineage_generator \{\n    name: "generated_kernel_includes",.*?\n\}\n', '', s, flags=re.S)
-s = re.sub(r'cc_library_headers \{\n    name: "generated_kernel_headers",.*?\n\}\n', '', s, flags=re.S)
-open(p, 'w').write(s)
-PY
-
     python3 cleanup.py --apply --root "$PWD" --report prune.json
     rm -rf device/realme vendor/realme kernel/realme
     rm -rf .repo
@@ -35,9 +32,10 @@ PY
 }
 
 do_build() {
-    source build/envsetup.sh
-    lunch redroid_arm64-userdebug
-    m -j4
+    do_wait
+    # source build/envsetup.sh
+    # lunch redroid_arm64-userdebug
+    # m -j4
 }
 
 do_pack() {
@@ -51,12 +49,6 @@ do_pack() {
     docker save redroid-los18.1 | gzip > ~/redroid-los18.1-arm64.tar.gz
     ls -lh ~/redroid-los18.1-arm64.tar.gz
     sha256sum ~/redroid-los18.1-arm64.tar.gz
-}
-
-do_wait() {
-    while true; do
-        sleep 300
-    done
 }
 
 case "${1:-}" in
