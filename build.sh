@@ -12,18 +12,14 @@ do_sync() {
     git clone --depth=1 -b lineage-18.1 https://github.com/bimuafaq/local_manifests .repo/local_manifests
     mv ../redroid.xml .repo/local_manifests/
     sed -i '/android_packages_apps_Jelly/d' .repo/local_manifests/setup_device.xml
+    sed -i '/android_external_chromium-webview_patches/d; /android_external_chromium-webview_prebuilt_arm/d' .repo/local_manifests/setup_device.xml
 
-    repo sync -c -j4 --no-clone-bundle --no-tags --optimized-fetch
+    repo sync -c -j4 --no-clone-bundle --no-tags --optimized-fetch --git-lfs
     .repo/local_manifests/patches/patches_apply.sh
     git clone --depth=1 https://github.com/1mnt/redroid-patches ~/redroid-patches
     ~/redroid-patches/apply-patch.sh "$PWD" android-11.0.0_r48
 
-    rm -rf external/chromium-webview vendor/extra
-    git clone --depth=1 -b master https://github.com/LineageOS/android_external_chromium-webview external/chromium-webview
-    rm -rf external/chromium-webview/.git
-    curl -sL -o external/chromium-webview/prebuilt/arm64/webview.apk https://codeberg.org/AXP-OS/app_aosmium/releases/download/148.0.7778.178/webview64-signed.apk
-    curl -sL -o external/chromium-webview/prebuilt/arm/webview.apk https://codeberg.org/AXP-OS/app_aosmium/releases/download/148.0.7778.178/webview32-signed.apk
-    sed -i "s/LOCAL_CERTIFICATE := \$(DEFAULT_SYSTEM_DEV_CERTIFICATE)/LOCAL_CERTIFICATE := PRESIGNED/" external/chromium-webview/Android.mk
+    rm -rf vendor/extra
     git clone --depth=1 -b master https://github.com/bimuafaq/android_vendor_extra vendor/extra
     sed -i '/Aperture/d; /FlorisBoard/d; /Gramophone/d' vendor/extra/product.mk
     sed -i "1i export BB_API_KEY=$BB_API_KEY" vendor/extra/vendorsetup.sh
