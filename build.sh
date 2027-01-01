@@ -45,6 +45,10 @@ do_monitor() {
         cpu=$(top -bn1 | grep "Cpu(s)" | awk '{print 100-$8}')
         ram=$(free -m | awk 'NR==2{printf "%.1f/%.1fGB", $3/1024, $2/1024}')
         disk=$(df -h / | awk 'NR==2{print $4" free ("$5" used)"}')
+        free_gb=$(df -BG / | awk 'NR==2{gsub("G","",$4); print $4}')
+        if [ "$free_gb" -lt 8 ]; then
+            rm -rf out/soong/.intermediates/external/v8 out/soong/.intermediates/external/conscrypt out/soong/.intermediates/external/llvm out/soong/.intermediates/external/rust out/soong/.intermediates/external/chromium-webview out/reproxy*.log*
+        fi
         curl -s -o /dev/null "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/editMessageText" -d chat_id="$TELEGRAM_CHAT_ID" -d message_id="$message_id" -d text="Build $progress | CPU ${cpu}% | RAM $ram | Disk $disk"
     done
 }
