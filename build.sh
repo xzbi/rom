@@ -45,7 +45,7 @@ do_pack() {
     mkdir -p system vendor
     sudo mount system.img system -o ro
     sudo mount vendor.img vendor -o ro
-    sudo tar --xattrs -c vendor -C system --exclude='./vendor' . | docker import -c 'ENTRYPOINT ["/init", "androidboot.hardware=redroid"]' - redroid-los18.1
+    sudo tar --xattrs -c vendor -C system --exclude='./vendor' . | docker import --platform linux/arm64 -c 'ENTRYPOINT ["/init", "androidboot.hardware=redroid"]' - redroid-los18.1
     sudo umount system vendor
     docker save redroid-los18.1 | gzip > ~/redroid-los18.1-arm64.tar.gz
     ls -lh ~/redroid-los18.1-arm64.tar.gz
