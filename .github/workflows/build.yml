@@ -13,6 +13,7 @@ jobs:
     env:
       BUILD_USERNAME: nobody
       BUILD_HOSTNAME: android-build
+      BB_API_KEY: ${{ secrets.BB_API_KEY }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -70,8 +71,6 @@ jobs:
       - name: Build
         id: build_rom
         working-directory: rom
-        env:
-          BB_API_KEY: ${{ secrets.BB_API_KEY }}
         run: bash build.sh build
 
       - name: Show build error log
