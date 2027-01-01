@@ -15,6 +15,13 @@ do_sync() {
     sed -i '/android_external_chromium-webview_patches/d; /android_external_chromium-webview_prebuilt_arm/d' .repo/local_manifests/setup_device.xml
 
     repo sync -c -j4 --no-clone-bundle --no-tags --optimized-fetch
+    ls -lh external/chromium-webview/prebuilt/arm64/webview.apk external/chromium-webview/prebuilt/arm/webview.apk
+    for apk in external/chromium-webview/prebuilt/arm64/webview.apk external/chromium-webview/prebuilt/arm/webview.apk; do
+        if [ "$(stat -c%s "$apk")" -lt 10000000 ]; then
+            echo "WebView APK not pulled from LFS: $apk"
+            exit 1
+        fi
+    done
     .repo/local_manifests/patches/patches_apply.sh
     git clone --depth=1 https://github.com/1mnt/redroid-patches ~/redroid-patches
     ~/redroid-patches/apply-patch.sh "$PWD" android-11.0.0_r48
