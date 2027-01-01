@@ -20,6 +20,9 @@ do_sync() {
     rm -rf external/chromium-webview vendor/extra
     git clone --depth=1 -b master https://github.com/LineageOS/android_external_chromium-webview external/chromium-webview
     rm -rf external/chromium-webview/.git
+    curl -sL -o external/chromium-webview/prebuilt/arm64/webview.apk https://codeberg.org/AXP-OS/app_aosmium/releases/download/148.0.7778.178/webview64-signed.apk
+    curl -sL -o external/chromium-webview/prebuilt/arm/webview.apk https://codeberg.org/AXP-OS/app_aosmium/releases/download/148.0.7778.178/webview32-signed.apk
+    sed -i "s/LOCAL_CERTIFICATE := \$(DEFAULT_SYSTEM_DEV_CERTIFICATE)/LOCAL_CERTIFICATE := PRESIGNED/" external/chromium-webview/Android.mk
     git clone --depth=1 -b master https://github.com/bimuafaq/android_vendor_extra vendor/extra
     sed -i "1i export BB_API_KEY=$BB_API_KEY" vendor/extra/vendorsetup.sh
 
