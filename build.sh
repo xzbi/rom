@@ -38,13 +38,14 @@ do_sync() {
 }
 
 do_monitor() {
+    message_id=$(curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" -d chat_id="$TELEGRAM_CHAT_ID" -d text="Build starting..." | grep -oE '"message_id":[0-9]+' | grep -oE '[0-9]+')
     while true; do
         sleep 15
         progress=$(grep -oE '\[[ 0-9]+% [0-9]+/[0-9]+\]' ~/build.log 2>/dev/null | tail -1)
         cpu=$(top -bn1 | grep "Cpu(s)" | awk '{print 100-$8}')
         ram=$(free -m | awk 'NR==2{printf "%.1f/%.1fGB", $3/1024, $2/1024}')
         disk=$(df -h / | awk 'NR==2{print $4" free ("$5" used)"}')
-        curl -s -o /dev/null "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" -d chat_id="$TELEGRAM_CHAT_ID" -d text="Build $progress | CPU ${cpu}% | RAM $ram | Disk $disk"
+        curl -s -o /dev/null "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/editMessageText" -d chat_id="$TELEGRAM_CHAT_ID" -d message_id="$message_id" -d text="Build $progress | CPU ${cpu}% | RAM $ram | Disk $disk"
     done
 }
 
