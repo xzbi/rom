@@ -5,6 +5,7 @@ do_sync() {
     repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --groups=all,-notdefault,-darwin,-mips --depth=1
     git clone --depth=1 -b lineage-18.1 https://github.com/bimuafaq/local_manifests .repo/local_manifests
     rm -rf device/realme vendor/realme kernel/realme
+    mv ../redroid.xml .repo/local_manifests/
 
     repo sync -c -j4 --no-clone-bundle --no-tags --optimized-fetch
     .repo/local_manifests/patches/patches_apply.sh
@@ -17,8 +18,8 @@ do_sync() {
     mkdir -p prebuilts/remoteexecution-client
     wget -qO- https://github.com/bimuafaq/android_vendor_extra/releases/download/reclient/reclient.tar.gz | tar -xz -C prebuilts/remoteexecution-client/
 
-    # python3 cleanup.py --apply --root "$PWD" --report prune.json
-    # rm -rf .repo
+    python3 cleanup.py --apply --root "$PWD" --report prune.json
+    rm -rf .repo
     df -h .
 }
 
