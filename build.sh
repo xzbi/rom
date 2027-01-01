@@ -11,6 +11,7 @@ do_sync() {
     repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --groups=all,-notdefault,-darwin,-mips --depth=1
     git clone --depth=1 -b lineage-18.1 https://github.com/bimuafaq/local_manifests .repo/local_manifests
     mv ../redroid.xml .repo/local_manifests/
+    sed -i '/android_packages_apps_Jelly/d' .repo/local_manifests/setup_device.xml
 
     repo sync -c -j4 --no-clone-bundle --no-tags --optimized-fetch
     .repo/local_manifests/patches/patches_apply.sh
@@ -24,6 +25,7 @@ do_sync() {
     curl -sL -o external/chromium-webview/prebuilt/arm/webview.apk https://codeberg.org/AXP-OS/app_aosmium/releases/download/148.0.7778.178/webview32-signed.apk
     sed -i "s/LOCAL_CERTIFICATE := \$(DEFAULT_SYSTEM_DEV_CERTIFICATE)/LOCAL_CERTIFICATE := PRESIGNED/" external/chromium-webview/Android.mk
     git clone --depth=1 -b master https://github.com/bimuafaq/android_vendor_extra vendor/extra
+    sed -i '/Aperture/d; /FlorisBoard/d; /Gramophone/d' vendor/extra/product.mk
     sed -i "1i export BB_API_KEY=$BB_API_KEY" vendor/extra/vendorsetup.sh
 
     mkdir -p prebuilts/remoteexecution-client
