@@ -24,14 +24,13 @@ do_sync() {
 }
 
 do_build() {
-    cd "$TREE"
     source build/envsetup.sh
     lunch redroid_arm64-userdebug
     m -j4
 }
 
 do_pack() {
-    cd "$TREE/out/target/product/redroid_arm64"
+    cd out/target/product/redroid_arm64
     mkdir -p system vendor
     sudo mount system.img system -o ro
     sudo mount vendor.img vendor -o ro
