@@ -1,26 +1,24 @@
 #!/usr/bin/env bash
 set -e
 
-TREE=~/bi/aosp
-
 do_sync() {
-    mkdir -p "$TREE" && cd "$TREE"
     repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --groups=all,-notdefault,-darwin,-mips --depth=1
-    git clone --depth=1 -b 11.0.0 https://github.com/remote-android/local_manifests .repo/local_manifests
-    sed -i '/mips64el-linux-android-4.9/d' .repo/local_manifests/redroid.xml
-    rm -f .repo/local_manifests/webview.xml
+    git clone --depth=1 https://github.com/bimuafaq/local_manifests -b lineage-18.1
+
+    git clone --depth=1 -b 11.0.0 https://github.com/remote-android/local_manifests redroid_manifests
+    
     repo sync -c -j4 --no-clone-bundle --no-tags --optimized-fetch
-    git clone --depth=1 https://github.com/1mnt/redroid-patches ~/redroid-patches
-    ~/redroid-patches/apply-patch.sh "$TREE" android-11.0.0_r48 || true
-    find . -name '*.rej' -print
+
     rm -rf external/chromium-webview vendor/extra
     git clone --depth=1 -b master https://github.com/LineageOS/android_external_chromium-webview external/chromium-webview
+
     git clone --depth=1 -b master https://github.com/bimuafaq/android_vendor_extra vendor/extra
+
     mkdir -p prebuilts/remoteexecution-client
     wget -qO- https://github.com/bimuafaq/android_vendor_extra/releases/download/reclient/reclient.tar.gz | tar -xz -C prebuilts/remoteexecution-client/
-    if [ -f ~/work/rom/rom/prune-source.py ]; then
-        python3 ~/work/rom/rom/prune-source.py --apply --root "$PWD" --report prune.json
-    fi
+
+    python3 ~/work/rom/rom/prune-source.py --apply --root "$PWD" --report prune.json
+
     rm -rf .repo
     df -h .
 }
