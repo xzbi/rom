@@ -11,7 +11,6 @@ do_sync() {
     repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --groups=all,-notdefault,-darwin,-mips --depth=1 --git-lfs
     git clone --depth=1 -b lineage-18.1 https://github.com/bimuafaq/local_manifests .repo/local_manifests
     mv ../redroid.xml .repo/local_manifests/
-    sed -i '/android_packages_apps_Jelly/d' .repo/local_manifests/setup_device.xml
     sed -i '/android_external_chromium-webview_patches/d; /android_external_chromium-webview_prebuilt_arm/d' .repo/local_manifests/setup_device.xml
 
     repo sync -c -j4 --no-clone-bundle --no-tags --optimized-fetch
@@ -29,6 +28,7 @@ do_sync() {
     rm -rf vendor/extra
     git clone --depth=1 -b master https://github.com/bimuafaq/android_vendor_extra vendor/extra
     sed -i '/Aperture/d; /FlorisBoard/d; /Gramophone/d' vendor/extra/product.mk
+    rm -rf vendor/extra/Aperture vendor/extra/FlorisBoard vendor/extra/Gramophone
     sed -i "1i export BB_API_KEY=$BB_API_KEY" vendor/extra/vendorsetup.sh
 
     mkdir -p prebuilts/remoteexecution-client
