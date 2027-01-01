@@ -37,11 +37,25 @@ do_sync() {
     df -h .
 }
 
+do_monitor() {
+    while true; do
+        sleep 15
+        progress=$(grep -oE '\[[ 0-9]+% [0-9]+/[0-9]+\]' ~/build.log 2>/dev/null | tail -1)
+        cpu=$(top -bn1 | grep "Cpu(s)" | awk '{print 100-$8}')
+        ram=$(free -m | awk 'NR==2{printf "%.1f/%.1fGB", $3/1024, $2/1024}')
+        disk=$(df -h / | awk 'NR==2{print $4" free ("$5" used)"}')
+        curl -s -o /dev/null "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" -d chat_id="$TELEGRAM_CHAT_ID" -d text="Build $progress | CPU ${cpu}% | RAM $ram | Disk $disk"
+    done
+}
+
 do_build() {
     ulimit -n 16000
     source build/envsetup.sh
     lunch lineage_redroid_arm64-user
-    m -j4
+    do_monitor &
+    monitor_pid=$!
+    m -j4 2>&1 | tee ~/build.log
+    kill $monitor_pid
 }
 
 do_pack() {
