@@ -94,7 +94,3 @@ jobs:
           tag_name: redroid-los18.1-${{ github.run_number }}
           name: LineageOS 18.1 redroid arm64 #${{ github.run_number }}
           files: ~/redroid-los18.1-arm64.tar.gz
-
-       # - name: Wait
-       # if: inputs.wait_after
-       # run: bash build.sh wait
