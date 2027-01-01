@@ -9,6 +9,8 @@ do_sync() {
 
     repo sync -c -j4 --no-clone-bundle --no-tags --optimized-fetch
     .repo/local_manifests/patches/patches_apply.sh
+    git clone --depth=1 https://github.com/1mnt/redroid-patches ~/redroid-patches
+    ~/redroid-patches/apply-patch.sh "$PWD" android-11.0.0_r48
 
     rm -rf external/chromium-webview vendor/extra
     git clone --depth=1 -b master https://github.com/LineageOS/android_external_chromium-webview external/chromium-webview
