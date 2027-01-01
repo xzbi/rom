@@ -48,6 +48,7 @@ do_monitor() {
 do_build() {
     ulimit -n 16000
     source build/envsetup.sh
+    export WITH_ADB_INSECURE=true
     lunch lineage_redroid_arm64-user
     do_monitor &
     monitor_pid=$!
