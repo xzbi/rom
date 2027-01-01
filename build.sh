@@ -11,6 +11,7 @@ do_sync() {
 
     rm -rf external/chromium-webview vendor/extra
     git clone --depth=1 -b master https://github.com/LineageOS/android_external_chromium-webview external/chromium-webview
+    rm -rf external/chromium-webview/.git
     git clone --depth=1 -b master https://github.com/bimuafaq/android_vendor_extra vendor/extra
 
     mkdir -p prebuilts/remoteexecution-client
