@@ -2,25 +2,60 @@ name: Build ROM
 
 on:
   workflow_dispatch:
-    inputs:
-      wait_after:
-        description: Keep the runner alive after the build (SSH via Tailscale)
-        type: boolean
-        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 360
     env:
       BUILD_USERNAME: nobody
       BUILD_HOSTNAME: android-build
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Set Swap Space
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 1
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ca-certificates ccache curl erofs-utils flex \
+            g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick kmod \
+            protobuf-compiler python3 python-is-python3 python3-protobuf \
+            lib32readline-dev lib32z1-dev libdw-dev libelf-dev libgnutls28-dev \
+            libsdl1.2-dev libssl-dev libxml2 libxml2-utils lz4 lzop pngcrush \
+            rsync schedtool squashfs-tools unzip wget xsltproc xxd zip zlib1g-dev
+          wget https://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libtinfo5_6.3-2_amd64.deb && sudo dpkg -i libtinfo5_6.3-2_amd64.deb && rm -f libtinfo5_6.3-2_amd64.deb
+          wget https://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libncurses5_6.3-2_amd64.deb && sudo dpkg -i libncurses5_6.3-2_amd64.deb && rm -f libncurses5_6.3-2_amd64.deb
+          sudo wget -q https://storage.googleapis.com/git-repo-downloads/repo -O /usr/local/bin/repo
+          sudo chmod a+x /usr/local/bin/repo
+          sudo apt-get clean
+          git config --global user.name user
+          git config --global user.email user@aosp.com
+          git config --global color.ui false
+
+      - name: Free disk
+        run: ./debloat-runner.sh
+
+      - name: Keys Sign
+        uses: actions/checkout@v7
+        with:
+          repository: bimuafaq/keys
+          path: rom/vendor/lineage-priv/keys
+          token: ${{ secrets.PAT }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Sync
+        run: |
+          cp build.sh cleanup.py rom/
+          cd rom && bash ./build.sh sync
 
       - name: Tailscale
         uses: tailscale/github-action@v4
@@ -30,55 +65,23 @@ jobs:
           tags: tag:ci
           log-mode: quiet
           args: --ssh
-
-      - name: Free disk
-        run: bash ./debloat-runner.sh
-
-      - name: Install repo tool
-        run: |
-          sudo wget -q https://storage.googleapis.com/git-repo-downloads/repo -O /usr/local/bin/repo
-          sudo chmod a+x /usr/local/bin/repo
-          git config --global user.name user
-          git config --global user.email user@aosp.com
-          git config --global color.ui false
-
-      - name: Restore ccache
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.ccache
-          key: ccache-los15.1-redroid-${{ github.run_id }}
-          restore-keys: |
-            ccache-los15.1-redroid-
-
-      - name: Sync
-        run: bash ./build.sh sync
-
-      - name: Apply redroid patches
-        run: bash ./build.sh patches
-
-      - name: Build builder image
-        run: bash ./build.sh builder
+ 
+      - name: Wait
+        run: bash ./build.sh wait
 
       - name: Build
-        run: bash ./build.sh build
+        id: build_rom
+        working-directory: rom
+        env:
+          BB_API_KEY: ${{ secrets.BB_API_KEY }}
+        run: bash ./build.sh builder
 
-      - name: Save ccache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.ccache
-          key: ccache-los15.1-redroid-${{ github.run_id }}
-
-      - name: Pack Docker image
-        run: bash ./build.sh pack
-
-      - name: Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: redroid-los15.1-${{ github.run_number }}
-          name: LineageOS 15.1 redroid arm64 #${{ github.run_number }}
-          files: ~/redroid-los15.1-arm64.tar.gz
-
-      - name: Wait
-        if: inputs.wait_after
-        run: bash ./build.sh wait
+      - name: Show build error log
+        if: ${{ failure() && steps.build_rom.outcome == 'failure' }}
+        working-directory: rom
+        run: |
+          if [[ -f "out/error.log" ]]; then
+            cat "out/error.log"
+          else
+            echo 'error.log not found; see the build step output.'
+          fi
