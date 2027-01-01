@@ -14,6 +14,8 @@ jobs:
       BUILD_USERNAME: nobody
       BUILD_HOSTNAME: android-build
       BB_API_KEY: ${{ secrets.BB_API_KEY }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
